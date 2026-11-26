@@ -42,7 +42,7 @@ All free, with no API keys or accounts needed:
 
 - [Zippopotam.us](https://api.zippopotam.us): ZIP code to city and coordinates
 - [National Weather Service API](https://www.weather.gov/documentation/services-web-api): daily and hourly forecasts (US only)
-- [U.S. Naval Observatory API](https://aa.usno.navy.mil/data/api): moon phase, illumination, sunrise and sunset, and upcoming phases
+- [SunCalc](https://github.com/mourner/suncalc): moon phase, illumination, sunrise and sunset, calculated in the browser (no API)
 - [DuckDuckGo icons](https://duckduckgo.com): site icons on the live demo only
 
 Responses are cached in your browser (the forecast for 30 minutes, moon data for the day), so opening lots of tabs doesn't mean lots of requests.
