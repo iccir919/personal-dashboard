@@ -1,109 +1,60 @@
-import { saveToCache, loadFromCache } from "./cache.js"
+import { getTimes, getMoonIllumination, getMoonTimes } from "./suncalc.js"
+
+// Moon, sunrise and sunset, all calculated right here in the browser with SunCalc.
+// No API means nothing to wait for and nothing that can go down.
+
+const PHASE_NAMES = [
+    "New Moon", "Waxing Crescent", "First Quarter", "Waxing Gibbous",
+    "Full Moon", "Waning Gibbous", "Last Quarter", "Waning Crescent"
+]
+
+const HOUR_MS = 60 * 60 * 1000
+const DAY_MS = 24 * HOUR_MS
+// Main phases are about a week apart, so checking every 6 hours can't skip one
+const STEP_MS = 6 * HOUR_MS
 
 
-// Moon phase
+// Today's moon (and the sun)
 
-export async function getMoonInformation(latitude, longitude) {
-    const today = new Date()
-    const year = today.getFullYear()
-    const month = today.getMonth() + 1
-    const day = today.getDate()
-    const formattedDate = `${year}-${month}-${day}`
-    // Hours from UTC, like -8 for Pacific Standard Time (already includes daylight saving)
-    const timeZoneOffset = -today.getTimezoneOffset() / 60
+export function getMoonInformation(latitude, longitude) {
+    const now = new Date()
+    // Minutes east of UTC, like -480 for Pacific time, so SunCalc uses today's local calendar day
+    const utcOffset = -now.getTimezoneOffset()
+    // Saved locations store coordinates as text ("37.8126"), so turn them into numbers
+    const lat = Number(latitude)
+    const lon = Number(longitude)
 
-    // The moon only changes once a day, so reuse today's data if we have it
-    const savedMoon = loadFromCache("moon")
-    if (savedMoon && savedMoon.date === formattedDate && savedMoon.timeZoneOffset === timeZoneOffset) {
-        showMoon(savedMoon.moonData)
-        return
-    }
+    // phase goes from 0 to 1: 0 new, 0.25 first quarter, 0.5 full, 0.75 last quarter.
+    // Multiplying by 8 and rounding snaps it to the nearest of the 8 names.
+    const { fraction, phase } = getMoonIllumination(now)
+    const phaseName = PHASE_NAMES[Math.round(phase * 8) % 8]
 
-    const moonIlluminationUrl = `https://aa.usno.navy.mil/api/rstt/oneday?date=${formattedDate}&coords=${latitude},${longitude}&tz=${timeZoneOffset}&dst=false`
+    document.getElementById("current-phase").textContent = phaseName
+    document.getElementById("illumination").textContent = `${Math.round(fraction * 100)}%`
+    updateMoonPhase(fraction, phaseName)
 
-    try {
-        const res = await fetch(moonIlluminationUrl)
-        if (!res.ok) {
-            throw new Error(`HTTP error! Response status: ${res.status}`)
-        }
-        const json = await res.json()
-        const moonData = json.properties.data
+    const sun = getTimes(now, lat, lon, 0, utcOffset)
+    document.getElementById("sunrise").textContent = formatTime(sun.sunrise)
+    document.getElementById("sunset").textContent = formatTime(sun.sunset)
 
-        saveToCache("moon", { date: formattedDate, timeZoneOffset, moonData })
-        showMoon(moonData)
-    } catch (err) {
-        console.error("Error fetching moon data", err)
-        document.getElementById("illumination").textContent = "Error loading data"
-        document.getElementById("current-phase").textContent = "N/A"
-    }
-}
-
-function formatTime(time) {
-    // "17:06" becomes "5:06 PM"
-    const [hours, minutes] = time.split(":").map(Number)
-    const period = hours >= 12 ? "PM" : "AM"
-    const hour12 = hours % 12 || 12
-    return `${hour12}:${String(minutes).padStart(2, "0")} ${period}`
-}
-
-function showMoon(moonData) {
-    // fracillum is a percentage string like "92%", so parseInt gives 92 and we divide by 100 to get 0.92
-    const fracIllum = parseInt(moonData.fracillum) / 100
-    const curPhase = moonData.curphase
-
-    document.getElementById("illumination").textContent = moonData.fracillum
-    document.getElementById("current-phase").textContent = curPhase
-
-    updateMoonPhase(fracIllum, curPhase)
-
-    const sunrise = moonData.sundata.find(item => item.phen === "Rise")
-    const sunset = moonData.sundata.find(item => item.phen === "Set")
-    document.getElementById("sunrise").textContent = sunrise ? formatTime(sunrise.time) : "N/A"
-    document.getElementById("sunset").textContent = sunset ? formatTime(sunset.time) : "N/A"
-
-    // Moonrise and moonset go in a hover tooltip on the big moon
-    const moonrise = moonData.moondata?.find(item => item.phen === "Rise")
-    const moonset = moonData.moondata?.find(item => item.phen === "Set")
-
+    // Moonrise and moonset go in a hover tooltip on the big moon.
+    // Some days the moon only rises or only sets, so either one can be missing.
+    const moon = getMoonTimes(now, lat, lon, utcOffset)
     const moonTimes = []
-    if (moonrise) moonTimes.push(`Moonrise ${formatTime(moonrise.time)}`)
-    if (moonset) moonTimes.push(`Moonset ${formatTime(moonset.time)}`)
+    if (moon.rise) moonTimes.push(`Moonrise ${formatTime(moon.rise)}`)
+    if (moon.set) moonTimes.push(`Moonset ${formatTime(moon.set)}`)
 
     document.querySelector(".moon-container").title = moonTimes.join(" · ")
 }
 
-export async function getMoonPhases() {
-    // Phase times never change, so one fetch per day is plenty
-    const todayKey = new Date().toDateString()
-    const saved = loadFromCache("moonPhases")
-    if (saved && saved.date === todayKey) {
-        showMoonPhases(saved.phasedata)
-        return
-    }
-
-    // Start about a month back so the list includes the previous new and full moon
-    const start = new Date()
-    start.setDate(start.getDate() - 30)
-    const startDate = `${start.getFullYear()}-${start.getMonth() + 1}-${start.getDate()}`
-
-    try {
-        const res = await fetch(`https://aa.usno.navy.mil/api/moon/phases/date?date=${startDate}&nump=10`)
-        if (!res.ok) throw new Error(`Couldn't load moon phases (status ${res.status})`)
-
-        const json = await res.json()
-        saveToCache("moonPhases", { date: todayKey, phasedata: json.phasedata })
-        showMoonPhases(json.phasedata)
-    } catch (err) {
-        console.error("Error loading moon phases", err)
-        document.getElementById("moon-timeline").textContent = ""
-    }
+function formatTime(date) {
+    // A Date becomes "5:06 PM". Near the poles the sun can skip rising or setting, so it may be missing.
+    if (!date) return "N/A"
+    return date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
 }
 
-function phaseToDate(phase) {
-    // The API gives UTC times, so build the date in UTC; JavaScript shows it in your local time
-    const [hours, minutes] = phase.time.split(":").map(Number)
-    return new Date(Date.UTC(phase.year, phase.month - 1, phase.day, hours, minutes))
-}
+
+// Timeline of recent and upcoming phases
 
 const PHASE_EMOJI = {
     "New Moon": "🌑",
@@ -112,9 +63,51 @@ const PHASE_EMOJI = {
     "Last Quarter": "🌗"
 }
 
-function showMoonPhases(phasedata) {
+export function getMoonPhases() {
+    // About a month back and a month ahead covers three past phases and three upcoming ones
+    const now = Date.now()
+    const phases = findMoonPhases(now - 35 * DAY_MS, now + 35 * DAY_MS)
+    showMoonPhases(phases)
+}
+
+function findMoonPhases(startMs, endMs) {
+    // Walk forward 6 hours at a time. Each time the moon moves into a new quarter
+    // (new → first quarter → full → last quarter), one of the four main phases just happened.
+    const phases = []
+    let previousQuarter = getQuarter(startMs)
+
+    for (let time = startMs + STEP_MS; time <= endMs; time += STEP_MS) {
+        const quarter = getQuarter(time)
+        if (quarter !== previousQuarter) {
+            phases.push({
+                name: ["New Moon", "First Quarter", "Full Moon", "Last Quarter"][quarter],
+                date: findExactTime(time - STEP_MS, time, previousQuarter)
+            })
+            previousQuarter = quarter
+        }
+    }
+
+    return phases
+}
+
+function getQuarter(timeMs) {
+    // 0 = new moon to first quarter, 1 = first quarter to full, 2 = full to last quarter, 3 = last quarter to new
+    return Math.floor(getMoonIllumination(new Date(timeMs)).phase * 4)
+}
+
+function findExactTime(beforeMs, afterMs, quarterBefore) {
+    // The phase happened somewhere in this 6-hour window. Cut it in half again and again,
+    // keeping the half where the change happens, until it's narrowed down to a minute.
+    while (afterMs - beforeMs > 60 * 1000) {
+        const middleMs = (beforeMs + afterMs) / 2
+        if (getQuarter(middleMs) === quarterBefore) beforeMs = middleMs
+        else afterMs = middleMs
+    }
+    return new Date(afterMs)
+}
+
+function showMoonPhases(phases) {
     const now = new Date()
-    const phases = phasedata.map(phase => ({ name: phase.phase, date: phaseToDate(phase) }))
 
     // Position of the first phase that hasn't happened yet
     const nextIndex = phases.findIndex(phase => phase.date > now)
@@ -146,6 +139,9 @@ function renderTimelinePhase(phase) {
         </div>
     `
 }
+
+
+// Drawing the moon
 
 function updateMoonPhase(illumination, curPhase) {
     const moonShadow = document.getElementById("moon-shadow")

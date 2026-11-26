@@ -1,4 +1,5 @@
 import { loadFromCache } from "./cache.js"
+import { getTimes } from "./suncalc.js"
 
 // Background: random gradient, with colors that follow the time of day
 
@@ -22,16 +23,17 @@ export function getRandomBackground() {
 }
 
 function getTimeOfDay() {
-    // Use today's saved sunrise and sunset if we have them, otherwise typical times
-    const sundata = loadFromCache("moon")?.moonData?.sundata
-    const sunrise = sundata?.find(item => item.phen === "Rise")
-    const sunset = sundata?.find(item => item.phen === "Set")
-
-    const sunriseMinutes = sunrise ? timeToMinutes(sunrise.time) : 6 * 60 + 45
-    const sunsetMinutes = sunset ? timeToMinutes(sunset.time) : 17 * 60
-
     const now = new Date()
-    const nowMinutes = now.getHours() * 60 + now.getMinutes()
+
+    // Today's sunrise and sunset for the saved location, otherwise typical times
+    const location = loadFromCache("location")
+    const sun = location
+        ? getTimes(now, Number(location.latitude), Number(location.longitude), 0, -now.getTimezoneOffset())
+        : null
+
+    const sunriseMinutes = sun?.sunrise ? dateToMinutes(sun.sunrise) : 6 * 60 + 45
+    const sunsetMinutes = sun?.sunset ? dateToMinutes(sun.sunset) : 17 * 60
+    const nowMinutes = dateToMinutes(now)
 
     // Within an hour of sunrise or sunset counts as dawn or dusk
     if (Math.abs(nowMinutes - sunriseMinutes) <= 60) return "dawn"
@@ -40,10 +42,9 @@ function getTimeOfDay() {
     return "night"
 }
 
-function timeToMinutes(time) {
-    // "17:06" becomes 1026 (minutes since midnight)
-    const [hours, minutes] = time.split(":").map(Number)
-    return hours * 60 + minutes
+function dateToMinutes(date) {
+    // 5:06 PM becomes 1026 (minutes since midnight)
+    return date.getHours() * 60 + date.getMinutes()
 }
 
 function generateGradient(timeOfDay) {
