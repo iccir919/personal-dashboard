@@ -26,8 +26,32 @@
             <div class="layout-col mid-col">
                 <section id="moon-section">
                     <div class="moon-container">
-                        <div class="moon-light" id="moon-light"></div>
-                        <div class="moon-shadow" id="moon-shadow"></div>
+                        <svg class="moon-svg" viewBox="-1 -1 2 2" aria-hidden="true">
+                            <defs>
+                                <!-- Brighter in the middle, darker toward the edge, so it looks round -->
+                                <radialGradient id="moon-lit-shading" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse">
+                                    <stop offset="0" stop-color="#f6f6f6" />
+                                    <stop offset="0.75" stop-color="#e6e6e6" />
+                                    <stop offset="1" stop-color="#c4c4c4" />
+                                </radialGradient>
+                                <radialGradient id="moon-dark-shading" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse">
+                                    <stop offset="0" stop-color="#3a3a3a" />
+                                    <stop offset="1" stop-color="#262626" />
+                                </radialGradient>
+                                <!-- Softens the line between light and dark -->
+                                <filter id="moon-soft-edge" x="-20%" y="-20%" width="140%" height="140%">
+                                    <feGaussianBlur stdDeviation="0.03" />
+                                </filter>
+                                <!-- Keeps the blur inside the moon's outline -->
+                                <clipPath id="moon-outline">
+                                    <circle r="1" />
+                                </clipPath>
+                            </defs>
+                            <circle r="1" class="moon-dark" />
+                            <g clip-path="url(#moon-outline)">
+                                <path id="moon-lit" />
+                            </g>
+                        </svg>
                     </div>
                     <p><span id="current-phase"></span> · <span id="illumination"></span></p>
                     <div id="moon-timeline" class="moon-timeline"></div>

@@ -3,10 +3,11 @@ import { getTimes, getMoonIllumination, getMoonTimes } from "./suncalc.js"
 // Moon, sunrise and sunset, all calculated right here in the browser with SunCalc.
 // No API means nothing to wait for and nothing that can go down.
 
-const PHASE_NAMES = [
-    "New Moon", "Waxing Crescent", "First Quarter", "Waxing Gibbous",
-    "Full Moon", "Waning Gibbous", "Last Quarter", "Waning Crescent"
-]
+const MAIN_PHASES = ["New Moon", "First Quarter", "Full Moon", "Last Quarter"]
+const IN_BETWEEN_PHASES = ["Waxing Crescent", "Waxing Gibbous", "Waning Gibbous", "Waning Crescent"]
+
+// Half a day, as a share of the moon's 29.5-day cycle
+const HALF_DAY = 0.5 / 29.53
 
 const HOUR_MS = 60 * 60 * 1000
 const DAY_MS = 24 * HOUR_MS
@@ -24,14 +25,13 @@ export function getMoonInformation(latitude, longitude) {
     const lat = Number(latitude)
     const lon = Number(longitude)
 
-    // phase goes from 0 to 1: 0 new, 0.25 first quarter, 0.5 full, 0.75 last quarter.
-    // Multiplying by 8 and rounding snaps it to the nearest of the 8 names.
-    const { fraction, phase } = getMoonIllumination(now)
-    const phaseName = PHASE_NAMES[Math.round(phase * 8) % 8]
+    // phase goes from 0 to 1: 0 new, 0.25 first quarter, 0.5 full, 0.75 last quarter
+    const { fraction, phase, waxing } = getMoonIllumination(now)
+    const phaseName = getPhaseName(phase)
 
     document.getElementById("current-phase").textContent = phaseName
     document.getElementById("illumination").textContent = `${Math.round(fraction * 100)}%`
-    updateMoonPhase(fraction, phaseName)
+    drawMoon(fraction, waxing)
 
     const sun = getTimes(now, lat, lon, 0, utcOffset)
     document.getElementById("sunrise").textContent = formatTime(sun.sunrise)
@@ -45,6 +45,16 @@ export function getMoonInformation(latitude, longitude) {
     if (moon.set) moonTimes.push(`Moonset ${formatTime(moon.set)}`)
 
     document.querySelector(".moon-container").title = moonTimes.join(" · ")
+}
+
+function getPhaseName(phase) {
+    // The four main phases are moments, not stretches of days,
+    // so only use their names within about half a day of the exact moment
+    const nearest = Math.round(phase * 4)
+    if (Math.abs(phase - nearest / 4) < HALF_DAY) return MAIN_PHASES[nearest % 4]
+
+    // Otherwise it's one of the stretches in between
+    return IN_BETWEEN_PHASES[Math.floor(phase * 4)]
 }
 
 function formatTime(date) {
@@ -80,7 +90,7 @@ function findMoonPhases(startMs, endMs) {
         const quarter = getQuarter(time)
         if (quarter !== previousQuarter) {
             phases.push({
-                name: ["New Moon", "First Quarter", "Full Moon", "Last Quarter"][quarter],
+                name: MAIN_PHASES[quarter],
                 date: findExactTime(time - STEP_MS, time, previousQuarter)
             })
             previousQuarter = quarter
@@ -143,56 +153,24 @@ function renderTimelinePhase(phase) {
 
 // Drawing the moon
 
-function updateMoonPhase(illumination, curPhase) {
-    const moonShadow = document.getElementById("moon-shadow")
-    // Reset properties to ensure proper rendering for each phase
-    moonShadow.style.transform = ''
-    moonShadow.style.borderRadius = "50%"
-    moonShadow.style.left = "0"
-    moonShadow.style.width = "100%"
-    moonShadow.style.display = "block"
+function drawMoon(fraction, waxing) {
+    // The lit part of the moon has two edges:
+    //   1. Half of the moon's outline: the right half while waxing, the left half while waning
+    //   2. The line between light and dark, which is half of an ellipse.
+    //      It's a straight line at 50% lit, and as wide as the moon at 0% and 100%.
+    // The SVG works on a moon of radius 1 centered at 0,0, so the top is 0,-1 and the bottom is 0,1.
+    const terminatorWidth = Math.abs(1 - 2 * fraction)
 
-    switch(curPhase) {
-        case "New Moon":
-            // Shadow completely covers the moon
-            moonShadow.style.transform = "translateX(0)"
-            break
-        case "Full Moon":
-            // Shadow is completely off-screen (moon is fully lit)
-            moonShadow.style.transform = "translateX(100%)"
-            break
-        case "First Quarter":
-            // Right half is lit, left half is shadowed
-            // The shadow covers the left half of the moon
-            moonShadow.style.width = "50%"
-            moonShadow.style.left = "0"
-            moonShadow.style.borderRadius = "0" // Creates a semi-circle on the right edge
-            moonShadow.style.transform = "translateX(0)"
-            break
-        case "Last Quarter":
-            moonShadow.style.width = "50%"
-            moonShadow.style.left = "50%"
-            moonShadow.style.borderRadius = "0"
-            moonShadow.style.transform = "translateX(0)"
-            break
-            case "Waxing Crescent":
-            case "Waxing Gibbous":
-                // Waxing: Shadow moves from right to left, uncovering light from the right.
-                // As illumination increases (0 to 1), -((1-illumination)*100) goes from -100% to 0%.
-                // Shadow starts fully off-left and moves right to reveal light.
-                moonShadow.style.transform = `translateX(${-illumination * 100}%)`
-                break;
-            case "Waning Gibbous":
-            case "Waning Crescent":
-                // Waning: Shadow moves from left to right, covering light from the left.
-                // As illumination decreases (1 to 0), (1-illumination)*100 goes from 0% to 100%.
-                // Shadow starts fully off-right (or centered for full moon) and moves right to cover more.
-                moonShadow.style.transform = `translateX(${illumination * 100}%)`
-                break
-        default:
-            moonShadow.style.transform = `translateX(${illumination * 100}%)`
-            break
+    // An SVG arc's "sweep" flag says which way it curves: 1 = clockwise, 0 = counterclockwise
+    const outlineSweep = waxing ? 1 : 0
+    // A crescent's edge bulges toward the lit side; a gibbous moon's bulges toward the dark side
+    const terminatorSweep = (fraction < 0.5) === waxing ? 0 : 1
 
-    }
+    const path = [
+        "M 0 -1",                                           // start at the top
+        `A 1 1 0 0 ${outlineSweep} 0 1`,                    // around the outline to the bottom
+        `A ${terminatorWidth} 1 0 0 ${terminatorSweep} 0 -1` // back up along the terminator
+    ].join(" ")
 
+    document.getElementById("moon-lit").setAttribute("d", path)
 }
