@@ -1,5 +1,6 @@
 import { saveToCache, loadFromCache } from "./cache.js"
 import { updatePinnedLocation } from "./location.js"
+import { getWeatherAlerts } from "./weather_alerts.js"
 
 // Weather section
 
@@ -18,6 +19,8 @@ function showWeatherError(err) {
 }
 
 export async function getCurrentLocationWeatherProperties(location) {
+    getWeatherAlerts(location)
+    
     // Already know this location's forecast area? Skip the lookup.
     if (location.forecastUrl) {
         currentForecastUrl = location.forecastUrl
