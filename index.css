@@ -579,6 +579,16 @@ main {
     opacity: 0.9;
 }
 
+/* "Rain likely around 4 PM": only shows when rain is coming */
+.rain-soon {
+    margin: 0.75em 0 0;
+    font-size: 0.9rem;
+    font-weight: bold;
+}
+
+.rain-soon:empty {
+    display: none;
+}
 
 /* ========== Smaller screens ========== */
 
