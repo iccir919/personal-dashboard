@@ -102,7 +102,10 @@ function render7DayWeatherForecast(forecast) {
     renderAllHourlyStrips()
 
     function renderDayRow({ day, night }, isToday) {
-        const low = night ? ` / ${night.temperature}°` : ""
+        // Low on the left, high on the right (like Apple Weather)
+        const temperatures = night
+            ? `<span class="weather-low">${night.temperature}°</span> / ${day.temperature}°`
+            : `${day.temperature}°`
         const details = day.detailedForecast
 
                 // Use the weekday, since the weather service sometimes says "Thanksgiving Day" instead of "Thursday"
@@ -115,7 +118,7 @@ function render7DayWeatherForecast(forecast) {
                     <h4 class="weather-period-name">${name}</h4>
                     ${renderIcon(day)}
                     <span class="weather-wind">${getWind(day)}</span>
-                    <p class="weather-period-temperature-text">${day.temperature}°${low}</p>
+                    <p class="weather-period-temperature-text">${temperatures}</p>
                 </summary>
                 <div class="hourly-strip" data-today="${isToday}" data-day-start="${day.startTime}"></div>
                 <p class="day-summary">${details}</p>
