@@ -244,10 +244,75 @@ function renderAllHourlyStrips() {
             ? getNext12Hours(currentHourlyPeriods)
             : getDayHours(currentHourlyPeriods, strip.dataset.dayStart)
 
-        strip.innerHTML = stops
-            .map((period, index) => renderHourlyStop(period, isToday && index === 0))
-            .join("")
+        if (stops.length === 0) return
+
+        // Every hour from the first stop to the last, for the curve
+        const hours = getHoursBetween(currentHourlyPeriods, stops[0], stops.at(-1))
+
+        // The stops sit in equal columns, so the chart below can line up with them
+        strip.innerHTML = `
+            <div class="hourly-stops" style="grid-template-columns: repeat(${stops.length}, 1fr)">
+                ${stops.map((period, index) => renderHourlyStop(period, isToday && index === 0)).join("")}
+            </div>
+            ${renderHourChart(stops, hours)}
+        `
     })
+}
+
+function getHoursBetween(periods, firstStop, lastStop) {
+    const start = new Date(firstStop.startTime).getTime()
+    const end = new Date(lastStop.startTime).getTime()
+
+    return periods.filter(period => {
+        const time = new Date(period.startTime).getTime()
+        return time >= start && time <= end
+    })
+}
+
+// Temperature curve under the hourly stops
+
+function renderHourChart(stops, hours) {
+    const count = stops.length
+    const firstMs = new Date(stops[0].startTime).getTime()
+    const spanMs = new Date(stops.at(-1).startTime).getTime() - firstMs
+
+    // Left position (as a %) for any hour, so it lines up with the stops above.
+    // The stops sit in equal columns: the first is centered half a column from the left,
+    // and the last half a column from the right.
+    const xFor = period => {
+        const progress = spanMs ? (new Date(period.startTime).getTime() - firstMs) / spanMs : 0
+        return (0.5 + progress * (count - 1)) / count * 100
+    }
+
+    // Warmest hour near the top (24px down), coldest near the bottom (44px down)
+    const temperatures = hours.map(period => period.temperature)
+    const warmest = Math.max(...temperatures)
+    const coldest = Math.min(...temperatures)
+    const yFor = temperature => {
+        if (warmest === coldest) return 34
+        return 44 - (temperature - coldest) / (warmest - coldest) * 20
+    }
+
+    // The curve: a line through every hour. The SVG stretches to the chart's width, and
+    // non-scaling-stroke keeps the line the same thickness however much it stretches.
+    const points = hours.map(period => `${xFor(period)},${yFor(period.temperature)}`).join(" ")
+    const curve = `
+        <svg class="hour-chart-curve" viewBox="0 0 100 52" preserveAspectRatio="none" aria-hidden="true">
+            <polyline points="${points}" vector-effect="non-scaling-stroke" />
+        </svg>
+    `
+
+    // A dot and a temperature at each stop, as HTML so they don't get stretched
+    const labels = stops.map(stop => {
+        const x = xFor(stop)
+        const y = yFor(stop.temperature)
+        return `
+            <span class="hour-chart-dot" style="left: ${x}%; top: ${y}px"></span>
+            <span class="hour-chart-temp" style="left: ${x}%; top: ${y - 25}px">${stop.temperature}°</span>
+        `
+    }).join("")
+
+    return `<div class="hour-chart">${curve}${labels}</div>`
 }
 
 // "Rain soon": a heads-up line when rain is likely in the next 12 hours
@@ -323,17 +388,16 @@ function renderHourlyStop(period, isNow) {
         ? "Now"
         : new Date(period.startTime).toLocaleTimeString("en-US", { hour: "numeric" })
 
-    const emoji = getWeatherEmoji(period)
-    const isWet = ["🌧️", "⛈️", "❄️"].some(wet => emoji.includes(wet))
-    const chance = period.probabilityOfPrecipitation?.value
-    const chanceText = isWet && chance ? `<span class="weather-rain-chance">${chance}%</span>` : ""
+    // The temperature is on the chart below, so a stop is the time, the emoji,
+    // and the chance of rain when it's worth mentioning
+    const chance = period.probabilityOfPrecipitation?.value ?? 0
+    const rainText = chance >= 20 ? `<span class="hourly-rain">💧 ${chance}%</span>` : ""
 
     return `
         <div class="hourly-stop${isNow ? " is-now" : ""}">
             <span class="hourly-time">${label}</span>
-            <span class="hourly-emoji">${emoji}</span>
-            <span class="hourly-temp">${period.temperature}°</span>
-            ${chanceText}
+            <span class="hourly-emoji">${getWeatherEmoji(period)}</span>
+            ${rainText}
         </div>
     `
 }

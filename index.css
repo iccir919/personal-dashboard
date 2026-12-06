@@ -443,9 +443,12 @@ main {
 
 /* Next 12 hours: Now, then every 3 hours */
 .hourly-strip {
-    display: flex;
-    justify-content: space-between;
     padding: 1em 0;
+}
+
+/* The stops sit in equal columns (set in weather.js) so the chart below lines up with them */
+.hourly-stops {
+    display: grid;
 }
 
 .hourly-stop {
@@ -470,9 +473,54 @@ main {
     line-height: 1;
 }
 
-.hourly-temp {
-    font-size: 1.1rem;
+.hourly-rain {
+    font-size: 0.75rem;
     font-weight: bold;
+    color: hsl(205, 90%, 85%);
+}
+
+/* Temperature curve under the hourly stops */
+.hour-chart {
+    position: relative;
+    height: 52px;
+    margin-top: 0.25em;
+}
+
+.hour-chart-curve {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+.hour-chart-curve polyline {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.85);
+    stroke-width: 2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}
+
+/* Dots and temperatures are centered on their spot */
+.hour-chart-dot,
+.hour-chart-temp {
+    position: absolute;
+    transform: translateX(-50%);
+}
+
+.hour-chart-dot {
+    width: 7px;
+    height: 7px;
+    margin-top: -3.5px;
+    border-radius: 50%;
+    background: white;
+}
+
+.hour-chart-temp {
+    font-size: 1.05rem;
+    font-weight: bold;
+    white-space: nowrap;
 }
 
 /* Each day is a dropdown: click the row to show its hours */
