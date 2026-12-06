@@ -297,7 +297,7 @@ function renderHourChart(stops, hours) {
     // non-scaling-stroke keeps the line the same thickness however much it stretches.
     const points = hours.map(period => `${xFor(period)},${yFor(period.temperature)}`).join(" ")
     const curve = `
-        <svg class="hour-chart-curve" viewBox="0 0 100 52" preserveAspectRatio="none" aria-hidden="true">
+        <svg class="hour-chart-curve" viewBox="0 0 100 48" preserveAspectRatio="none" aria-hidden="true">
             <polyline points="${points}" vector-effect="non-scaling-stroke" />
         </svg>
     `

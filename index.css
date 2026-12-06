@@ -482,7 +482,7 @@ main {
 /* Temperature curve under the hourly stops */
 .hour-chart {
     position: relative;
-    height: 52px;
+    height: 48px;
     margin-top: 0.25em;
 }
 
@@ -581,7 +581,7 @@ main {
 
 /* The hours sit just under the open row, indented to line up with the day name */
 .day-row .hourly-strip {
-    padding: 0 0 1.25em 1em;
+    padding: 0 0 0.5em 1em;
 }
 
 /* Weather alerts: a banner per alert, only when there are any */
