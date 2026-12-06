@@ -1,4 +1,4 @@
-import { getTimes, getMoonIllumination, getMoonTimes } from "./suncalc.js"
+import { getTimes, getMoonIllumination, getMoonPosition, getMoonTimes } from "./suncalc.js"
 
 // Moon, sunrise and sunset, all calculated right here in the browser with SunCalc.
 // No API means nothing to wait for and nothing that can go down.
@@ -26,12 +26,17 @@ export function getMoonInformation(latitude, longitude) {
     const lon = Number(longitude)
 
     // phase goes from 0 to 1: 0 new, 0.25 first quarter, 0.5 full, 0.75 last quarter
-    const { fraction, phase, waxing } = getMoonIllumination(now)
+    const { fraction, phase, waxing, angle } = getMoonIllumination(now)
+
+    // Which way the lit side points as seen from here, in degrees counterclockwise from straight up.
+    // SunCalc's docs: subtract the parallactic angle (how the sky looks rotated from where you stand) from the bright limb's angle.
+    const { parallacticAngle } = getMoonPosition(now, lat, lon)
+    const brightLimbAngle = angle - parallacticAngle
     const phaseName = getPhaseName(phase)
 
     document.getElementById("current-phase").textContent = phaseName
     document.getElementById("illumination").textContent = `${Math.round(fraction * 100)}%`
-    drawMoon(fraction, waxing)
+    drawMoon(fraction, waxing, brightLimbAngle)
 
     const sun = getTimes(now, lat, lon, 0, utcOffset)
     document.getElementById("sunrise").textContent = formatTime(sun.sunrise)
@@ -153,7 +158,7 @@ function renderTimelinePhase(phase) {
 
 // Drawing the moon
 
-function drawMoon(fraction, waxing) {
+function drawMoon(fraction, waxing, brightLimbAngle) {
     // The lit part of the moon has two edges:
     //   1. Half of the moon's outline: the right half while waxing, the left half while waning
     //   2. The line between light and dark, which is half of an ellipse.
@@ -172,5 +177,12 @@ function drawMoon(fraction, waxing) {
         `A ${terminatorWidth} 1 0 0 ${terminatorSweep} 0 -1` // back up along the terminator
     ].join(" ")
 
-    document.getElementById("moon-lit").setAttribute("d", path)
+    // The path above is drawn lit from the right (waxing) or the left (waning).
+    // Rotate it so the lit side points where it really does in the sky right now.
+    // SVG rotates clockwise, while the bright limb angle is counterclockwise, hence the subtraction.
+    const tilt = (waxing ? -90 : 90) - brightLimbAngle
+
+    const moonLit = document.getElementById("moon-lit")
+    moonLit.setAttribute("d", path)
+    moonLit.setAttribute("transform", `rotate(${tilt})`)
 }
