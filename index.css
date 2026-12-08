@@ -483,7 +483,7 @@ main {
 .hour-chart {
     position: relative;
     height: 48px;
-    margin-top: 0.25em;
+    margin-top: 0.65em;
 }
 
 .hour-chart-curve {
@@ -531,7 +531,7 @@ main {
 
 /* The written forecast, shown when a day is open */
 .day-summary {
-    margin: 0 0 0.75em 1em;
+    margin: 0.6em 0 0.25em 1em;
     font-size: 0.8rem;
     line-height: 1.4;
     opacity: 0.85;
@@ -581,7 +581,7 @@ main {
 
 /* The hours sit just under the open row, indented to line up with the day name */
 .day-row .hourly-strip {
-    padding: 0 0 0.5em 1em;
+    padding: 0.6em 0 0.5em 1em;
 }
 
 /* Weather alerts: a banner per alert, only when there are any */

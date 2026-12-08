@@ -147,8 +147,13 @@ function renderTimelinePhase(phase) {
     if (isPast) classes.push("is-past")
     if (isToday) classes.push("is-today")
 
+    // Hovering shows the exact moment, like "Full Moon · Wed, Dec 23 at 5:28 PM"
+    const exactTime = phase.date.toLocaleString("en-US", {
+        weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit"
+    }).replace(/, (?=\d+:)/, " at ")
+
     return `
-        <div class="${classes.join(" ")}" title="${phase.name}">
+        <div class="${classes.join(" ")}" title="${phase.name} · ${exactTime}">
             <span class="moon-timeline-date">${label}</span>
             <span class="moon-timeline-emoji">${PHASE_EMOJI[phase.name]}</span>
         </div>
