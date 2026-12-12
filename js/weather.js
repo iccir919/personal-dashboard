@@ -1,6 +1,7 @@
 import { saveToCache, loadFromCache } from "./cache.js"
 import { updatePinnedLocation } from "./location.js"
 import { getWeatherAlerts } from "./weather_alerts.js"
+import { getRainSoonText } from "./weather_logic.js"
 
 // Weather section
 
@@ -315,49 +316,10 @@ function renderHourChart(stops, hours) {
     return `<div class="hour-chart">${curve}${labels}</div>`
 }
 
-// "Rain soon": a heads-up line when rain is likely in the next 12 hours
-
-// The hourly chance of rain that counts as "likely"
-const RAIN_LIKELY_PERCENT = 50
+// "Rain soon": the line itself is worked out in weather_logic.js
 
 function renderRainSoon(periods) {
-    const rainSoon = document.getElementById("rain-soon")
-    const now = new Date()
-
-    // The next 12 hours, starting with the hour we're in now
-    const next12Hours = periods
-        .filter(period => new Date(period.endTime) > now)
-        .slice(0, 12)
-
-    const isLikely = period => (period.probabilityOfPrecipitation?.value ?? 0) >= RAIN_LIKELY_PERCENT
-    const firstWet = next12Hours.findIndex(isLikely)
-
-    // No rain likely: show nothing
-    if (firstWet === -1) {
-        rainSoon.textContent = ""
-        return
-    }
-
-    // Snow gets its own word and emoji
-    const isSnow = next12Hours[firstWet].shortForecast.includes("Snow")
-    const label = isSnow ? "❄️ Snow" : "🌧️ Rain"
-
-    // Rain is coming later: say when it starts
-    if (firstWet > 0) {
-        rainSoon.textContent = `${label} likely around ${formatHour(next12Hours[firstWet].startTime)}`
-        return
-    }
-
-    // Wet right now: say when it should let up
-    const firstDry = next12Hours.findIndex(period => !isLikely(period))
-    rainSoon.textContent = firstDry === -1
-        ? `${label} likely for the next 12 hours`
-        : `${label} likely until ${formatHour(next12Hours[firstDry].startTime)}`
-}
-
-function formatHour(time) {
-    // "2026-12-05T16:00:00-08:00" becomes "4 PM"
-    return new Date(time).toLocaleTimeString("en-US", { hour: "numeric" })
+    document.getElementById("rain-soon").textContent = getRainSoonText(periods, new Date())
 }
 
 function getNext12Hours(periods) {
