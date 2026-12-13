@@ -40,3 +40,59 @@ function formatHour(time) {
     // "2026-12-05T16:00:00-08:00" becomes "4 PM"
     return new Date(time).toLocaleTimeString("en-US", { hour: "numeric" })
 }
+
+// Weather alerts: cleaning up what the weather service sends
+
+// From least to most serious, as the weather service names them
+const SEVERITY_ORDER = ["Unknown", "Minor", "Moderate", "Severe", "Extreme"]
+
+export function cleanAlerts(features) {
+    // Turns the weather service's raw list into the alerts we show:
+    // skips test messages and cancellations, keeps only the fields we use,
+    // and combines alerts with the same name into one.
+    const combined = new Map()
+
+    for (const feature of features) {
+        const alert = feature.properties
+        if (alert.status !== "Actual" || alert.messageType === "Cancel") continue
+
+        const cleaned = {
+            event: alert.event,
+            severity: alert.severity,
+            ends: alert.ends || alert.expires,
+            description: unwrapLines(alert.description)
+        }
+
+        // The same alert can come more than once: once per area it covers,
+        // or once per night (two Cold Weather Advisories). Show it once.
+        const existing = combined.get(cleaned.event)
+        combined.set(cleaned.event, existing ? combineAlerts(existing, cleaned) : cleaned)
+    }
+
+    return [...combined.values()]
+}
+
+function combineAlerts(first, second) {
+    // Keep the one that ends later (its text is the most up to date),
+    // but never lose the more serious severity
+    const later = endTime(second) > endTime(first) ? second : first
+    const severity = SEVERITY_ORDER.indexOf(second.severity) > SEVERITY_ORDER.indexOf(first.severity)
+        ? second.severity
+        : first.severity
+
+    return { ...later, severity }
+}
+
+function endTime(alert) {
+    // An alert without an end time sorts as the earliest
+    return alert.ends ? new Date(alert.ends).getTime() : 0
+}
+
+function unwrapLines(text) {
+    // Alert text arrives with a line break every ~70 characters, plus blank lines between paragraphs.
+    // Keep the paragraphs, but join each one back into a single line so it can wrap naturally.
+    return String(text ?? "")
+        .split("\n\n")
+        .map(paragraph => paragraph.replaceAll("\n", " "))
+        .join("\n\n")
+}

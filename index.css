@@ -86,6 +86,11 @@ main {
     font-size: 1.5rem;
 }
 
+/* The weather column starts right at the top, level with the page title */
+.right-col .section-heading {
+    margin: 0.25em 0 0.5em;
+}
+
 
 /* ========== Title ========== */
 

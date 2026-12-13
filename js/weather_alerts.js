@@ -1,4 +1,5 @@
 import { saveToCache, loadFromCache } from "./cache.js"
+import { cleanAlerts } from "./weather_logic.js"
 
 // Weather alerts: warnings, watches and advisories from the National Weather Service.
 // Nothing shows unless there's an active alert for the current location.
@@ -31,21 +32,8 @@ export async function getWeatherAlerts(location) {
         // Switched locations while this was loading? Skip it.
         if (cacheKey !== currentAlertsKey) return
 
-        const alerts = data.features
-            .map(feature => feature.properties)
-            // Skip test messages and cancellations
-            .filter(alert => alert.status === "Actual" && alert.messageType !== "Cancel")
-            // Keep only what we show
-            .map(alert => ({
-                event: alert.event,
-                severity: alert.severity,
-                ends: alert.ends || alert.expires,
-                description: unwrapLines(alert.description)
-            }))
-            // The same alert can be listed more than once (once per area it covers)
-            .filter((alert, index, all) =>
-                all.findIndex(other => other.event === alert.event && other.ends === alert.ends) === index
-            )
+        // Skips test messages, removes repeats, keeps what we show (see weather_logic.js)
+        const alerts = cleanAlerts(data.features)
 
         saveToCache(cacheKey, alerts)
         renderWeatherAlerts(alerts)
@@ -54,15 +42,6 @@ export async function getWeatherAlerts(location) {
         console.error("Error loading weather alerts", err)
         if (cacheKey === currentAlertsKey) renderWeatherAlerts([])
     }
-}
-
-function unwrapLines(text) {
-    // Alert text arrives with a line break every ~70 characters, plus blank lines between paragraphs.
-    // Keep the paragraphs, but join each one back into a single line so it can wrap naturally.
-    return String(text ?? "")
-        .split("\n\n")
-        .map(paragraph => paragraph.replaceAll("\n", " "))
-        .join("\n\n")
 }
 
 function renderWeatherAlerts(alerts) {
