@@ -1,5 +1,5 @@
 import { saveToCache, loadFromCache } from "./cache.js"
-import { cleanAlerts } from "./weather_logic.js"
+import { cleanAlerts, formatAlertEnd } from "./weather_logic.js"
 
 // Weather alerts: warnings, watches and advisories from the National Weather Service.
 // Nothing shows unless there's an active alert for the current location.
@@ -19,7 +19,7 @@ export async function getWeatherAlerts(location) {
     // An empty list is saved too, so "no alerts" doesn't mean asking again on every new tab
     const savedAlerts = loadFromCache(cacheKey, ALERTS_MAX_AGE_MS)
     if (savedAlerts) {
-        renderWeatherAlerts(savedAlerts)
+        renderWeatherAlerts(savedAlerts, location.timezone)
         return
     }
 
@@ -36,22 +36,22 @@ export async function getWeatherAlerts(location) {
         const alerts = cleanAlerts(data.features)
 
         saveToCache(cacheKey, alerts)
-        renderWeatherAlerts(alerts)
+        renderWeatherAlerts(alerts, location.timezone)
     } catch (err) {
         // Alerts are a bonus: if they fail, log it and show nothing instead of an error
         console.error("Error loading weather alerts", err)
-        if (cacheKey === currentAlertsKey) renderWeatherAlerts([])
+        if (cacheKey === currentAlertsKey) renderWeatherAlerts([], location.timezone)
     }
 }
 
-function renderWeatherAlerts(alerts) {
-    document.getElementById("weather-alerts").innerHTML = alerts.map(renderAlert).join("")
+function renderWeatherAlerts(alerts, timeZone) {
+    document.getElementById("weather-alerts").innerHTML = alerts.map(alert => renderAlert(alert, timeZone)).join("")
 }
 
-function renderAlert(alert) {
+function renderAlert(alert, timeZone) {
     // Warnings for dangerous weather get red; everything else (advisories, watches) gets amber
     const isSerious = alert.severity === "Extreme" || alert.severity === "Severe"
-    const until = alert.ends ? ` · until ${formatAlertEnd(new Date(alert.ends))}` : ""
+    const until = alert.ends ? ` · until ${formatAlertEnd(alert.ends, new Date(), timeZone)}` : ""
 
     // A dropdown, like the forecast days: click to read the details
     return `
@@ -60,15 +60,6 @@ function renderAlert(alert) {
             <p class="weather-alert-text">${escapeHtml(alert.description)}</p>
         </details>
     `
-}
-
-function formatAlertEnd(date) {
-    // "6:00 PM" if it ends today, otherwise "Thu 6:00 PM"
-    const time = date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
-    if (date.toDateString() === new Date().toDateString()) return time
-
-    const weekday = date.toLocaleDateString("en-US", { weekday: "short" })
-    return `${weekday} ${time}`
 }
 
 function escapeHtml(text) {

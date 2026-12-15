@@ -1,13 +1,18 @@
 import { saveToCache, loadFromCache } from "./cache.js"
 import { updatePinnedLocation } from "./location.js"
 import { getWeatherAlerts } from "./weather_alerts.js"
-import { getRainSoonText } from "./weather_logic.js"
+import {
+    getRainSoonText, pairDaysAndNights, getNext12Hours, getDayHours, getHoursBetween, getWeatherEmoji,
+    formatHour, formatWeekday
+} from "./weather_logic.js"
 
 // Weather section
 
 // Shared weather state
 let currentForecastUrl = null
 let currentHourlyPeriods = null
+// The place's time zone, like "America/Los_Angeles", so times read as local times there
+let currentTimeZone = undefined
 const FORECAST_MAX_AGE_MS = 30 * 60 * 1000 // 30 minutes
 
 function showWeatherError(err) {
@@ -20,6 +25,7 @@ function showWeatherError(err) {
 }
 
 export async function getCurrentLocationWeatherProperties(location) {
+    currentTimeZone = location.timezone
     getWeatherAlerts(location)
     
     // Already know this location's forecast area? Skip the lookup.
@@ -83,21 +89,11 @@ function render7DayWeatherForecast(forecast) {
 
     document.getElementById("weather-last-updated").innerText = `Forecast generated: ${forecastGenerationDatetime.toLocaleDateString()} at ${forecastGenerationDatetime.toLocaleTimeString()}`
 
-    const [current, ...rest] = forecast.periods
-
-    // Today: during the day it's today plus tonight; at night it's just tonight
-    const today = current.isDaytime
-        ? { day: current, night: rest[0] }
-        : { day: current, night: null }
-
-    // The next 6 days: each day paired with the night right after it, which has that day's low
-    const nextDays = rest
-        .map((period, index) => ({ day: period, night: rest[index + 1] }))
-        .filter(({ day }) => day.isDaytime)
-        .slice(0, 6)
+    // Today and the next 6 days, each a day plus its night (see weather_logic.js)
+    const rows = pairDaysAndNights(forecast.periods)
 
     document.getElementById("future-forecast-container").innerHTML =
-        [today, ...nextDays].map((row, index) => renderDayRow(row, index === 0)).join("")
+        rows.map((row, index) => renderDayRow(row, index === 0)).join("")
 
     // Fill in each day's hours (if the hourly forecast has already loaded)
     renderAllHourlyStrips()
@@ -109,8 +105,8 @@ function render7DayWeatherForecast(forecast) {
             : `${day.temperature}°`
         const details = day.detailedForecast
 
-                // Use the weekday, since the weather service sometimes says "Thanksgiving Day" instead of "Thursday"
-        const name = isToday ? day.name : new Date(day.startTime).toLocaleDateString("en-US", { weekday: "long" })
+        // Use the weekday, since the weather service sometimes says "Thanksgiving Day" instead of "Thursday"
+        const name = isToday ? day.name : formatWeekday(day.startTime, currentTimeZone)
         // <details> opens and closes when its <summary> is clicked.
         // Sharing a name means only one can be open at a time. Today starts open.
         return `
@@ -153,44 +149,6 @@ function render7DayWeatherForecast(forecast) {
 
         return `<span class="wind-arrow" style="transform: rotate(${degrees}deg)">↑</span>${speed}`
     }
-}
-
-// Weather emoji (used by both the daily rows and the hourly strip)
-
-function getWeatherEmoji(period) {
-    // "Patchy Fog then Mostly Sunny" becomes ["patchy fog", "mostly sunny"]
-    const parts = period.shortForecast.toLowerCase().split(" then ")
-
-    const first = getEmojiForText(parts[0], period.isDaytime)
-    if (parts.length === 1) return first
-
-    const second = getEmojiForText(parts[1], period.isDaytime)
-
-    // "Sunny then Mostly Sunny" would give ☀️→☀️, so just show one
-    if (first === second) return first
-
-    return `${first}<span class="weather-arrow">→</span>${second}`
-}
-
-function getEmojiForText(forecast, isDaytime) {
-    // Weather that matters most comes first
-    if (forecast.includes("thunder")) return "⛈️"
-    if (forecast.includes("snow")) return "❄️"
-    if (forecast.includes("rain") || forecast.includes("showers") || forecast.includes("drizzle")) return "🌧️"
-    if (forecast.includes("fog")) return "🌁"
-
-    // Night: no sun emoji
-    if (!isDaytime) {
-        if (forecast.includes("cloudy")) return "☁️"
-        return "🌙"
-    }
-
-    // Day: from sunny to cloudy
-    if (forecast.includes("mostly sunny")) return "🌤️"
-    if (forecast.includes("partly")) return "⛅"
-    if (forecast.includes("mostly cloudy")) return "🌥️"
-    if (forecast.includes("cloudy")) return "☁️"
-    return "☀️"
 }
 
 // Hourly strip (next 12 hours, every 3 hours)
@@ -242,7 +200,7 @@ function renderAllHourlyStrips() {
     document.querySelectorAll(".day-row .hourly-strip").forEach(strip => {
         const isToday = strip.dataset.today === "true"
         const stops = isToday
-            ? getNext12Hours(currentHourlyPeriods)
+            ? getNext12Hours(currentHourlyPeriods, new Date())
             : getDayHours(currentHourlyPeriods, strip.dataset.dayStart)
 
         if (stops.length === 0) return
@@ -257,16 +215,6 @@ function renderAllHourlyStrips() {
             </div>
             ${renderHourChart(stops, hours)}
         `
-    })
-}
-
-function getHoursBetween(periods, firstStop, lastStop) {
-    const start = new Date(firstStop.startTime).getTime()
-    const end = new Date(lastStop.startTime).getTime()
-
-    return periods.filter(period => {
-        const time = new Date(period.startTime).getTime()
-        return time >= start && time <= end
     })
 }
 
@@ -319,36 +267,13 @@ function renderHourChart(stops, hours) {
 // "Rain soon": the line itself is worked out in weather_logic.js
 
 function renderRainSoon(periods) {
-    document.getElementById("rain-soon").textContent = getRainSoonText(periods, new Date())
-}
-
-function getNext12Hours(periods) {
-    const now = new Date()
-
-    // Saved hours can be up to 30 minutes old, so drop any that are already over
-    const upcoming = periods.filter(period => new Date(period.endTime) > now)
-
-    // Now, then 3, 6, 9, and 12 hours from now
-    return [0, 3, 6, 9, 12]
-        .map(hoursAhead => upcoming[hoursAhead])
-        .filter(Boolean)
-}
-
-function getDayHours(periods, dayStart) {
-    // A day row starts at 6 AM. Show every 3 hours from then until 3 AM the next morning.
-    const start = new Date(dayStart).getTime()
-    const ONE_HOUR_MS = 60 * 60 * 1000
-
-    return [0, 3, 6, 9, 12, 15, 18, 21]
-        .map(hoursAfter => start + hoursAfter * ONE_HOUR_MS)
-        .map(time => periods.find(period => new Date(period.startTime).getTime() === time))
-        .filter(Boolean)
+    document.getElementById("rain-soon").textContent = getRainSoonText(periods, new Date(), currentTimeZone)
 }
 
 function renderHourlyStop(period, isNow) {
     const label = isNow
         ? "Now"
-        : new Date(period.startTime).toLocaleTimeString("en-US", { hour: "numeric" })
+        : formatHour(period.startTime, currentTimeZone)
 
     // The temperature is on the chart below, so a stop is the time, the emoji,
     // and the chance of rain when it's worth mentioning

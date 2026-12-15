@@ -7,9 +7,10 @@
 // The hourly chance of rain that counts as "likely"
 export const RAIN_LIKELY_PERCENT = 50
 
-export function getRainSoonText(periods, now) {
+export function getRainSoonText(periods, now, timeZone) {
     // Returns the line to show, or "" when no rain is likely.
     // "now" is passed in (instead of reading the clock here) so a test can say "pretend it's 11 AM".
+    // "timeZone" is the place's, like "Asia/Tokyo", so times read as local times there.
 
     // The next 12 hours, starting with the hour we're in now
     const next12Hours = periods
@@ -27,18 +28,39 @@ export function getRainSoonText(periods, now) {
     const label = isSnow ? "❄️ Snow" : "🌧️ Rain"
 
     // Rain is coming later: say when it starts
-    if (firstWet > 0) return `${label} likely around ${formatHour(next12Hours[firstWet].startTime)}`
+    if (firstWet > 0) return `${label} likely around ${formatHour(next12Hours[firstWet].startTime, timeZone)}`
 
     // Wet right now: say when it should let up
     const firstDry = next12Hours.findIndex(period => !isLikely(period))
     return firstDry === -1
         ? `${label} likely for the next 12 hours`
-        : `${label} likely until ${formatHour(next12Hours[firstDry].startTime)}`
+        : `${label} likely until ${formatHour(next12Hours[firstDry].startTime, timeZone)}`
 }
 
-function formatHour(time) {
+// Turning times into words, in the place's own time zone.
+// "timeZone" is a name like "America/Los_Angeles" or "Asia/Tokyo". Without one,
+// JavaScript uses the computer's time zone, which is only right for places in your own.
+
+export function formatHour(time, timeZone) {
     // "2026-12-05T16:00:00-08:00" becomes "4 PM"
-    return new Date(time).toLocaleTimeString("en-US", { hour: "numeric" })
+    return new Date(time).toLocaleTimeString("en-US", { hour: "numeric", timeZone })
+}
+
+export function formatWeekday(time, timeZone) {
+    // "2026-12-16T06:00:00-08:00" becomes "Wednesday"
+    return new Date(time).toLocaleDateString("en-US", { weekday: "long", timeZone })
+}
+
+export function formatAlertEnd(time, now, timeZone) {
+    // "6:00 PM" if it ends today, otherwise "Thu 6:00 PM" ("today" meaning today in that place)
+    const date = new Date(time)
+    const clock = date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone })
+
+    const dayOf = moment => moment.toLocaleDateString("en-US", { timeZone })
+    if (dayOf(date) === dayOf(now)) return clock
+
+    const weekday = date.toLocaleDateString("en-US", { weekday: "short", timeZone })
+    return `${weekday} ${clock}`
 }
 
 // Weather alerts: cleaning up what the weather service sends
@@ -95,4 +117,100 @@ function unwrapLines(text) {
         .split("\n\n")
         .map(paragraph => paragraph.replaceAll("\n", " "))
         .join("\n\n")
+}
+
+// Daily rows: pairing each day with its night
+
+export function pairDaysAndNights(periods) {
+    // The weather service sends alternating 12-hour periods: Today, Tonight, Wednesday, Wednesday Night...
+    // Each row is a day plus the night after it (which has that day's low).
+    const [current, ...rest] = periods
+
+    // Today: during the day it's today plus tonight; at night it's just tonight
+    const today = current.isDaytime
+        ? { day: current, night: rest[0] }
+        : { day: current, night: null }
+
+    // The next 6 days: each day paired with the night right after it
+    const nextDays = rest
+        .map((period, index) => ({ day: period, night: rest[index + 1] }))
+        .filter(({ day }) => day.isDaytime)
+        .slice(0, 6)
+
+    return [today, ...nextDays]
+}
+
+
+// Hourly stops
+
+const ONE_HOUR_MS = 60 * 60 * 1000
+
+export function getNext12Hours(periods, now) {
+    // Saved hours can be up to 30 minutes old, so drop any that are already over
+    const upcoming = periods.filter(period => new Date(period.endTime) > now)
+
+    // Now, then 3, 6, 9, and 12 hours from now
+    return [0, 3, 6, 9, 12]
+        .map(hoursAhead => upcoming[hoursAhead])
+        .filter(Boolean)
+}
+
+export function getDayHours(periods, dayStart) {
+    // A day row starts at 6 AM. Show every 3 hours from then until 3 AM the next morning.
+    const start = new Date(dayStart).getTime()
+
+    return [0, 3, 6, 9, 12, 15, 18, 21]
+        .map(hoursAfter => start + hoursAfter * ONE_HOUR_MS)
+        .map(time => periods.find(period => new Date(period.startTime).getTime() === time))
+        .filter(Boolean)
+}
+
+export function getHoursBetween(periods, firstStop, lastStop) {
+    // Every hour from the first stop to the last, for the temperature curve
+    const start = new Date(firstStop.startTime).getTime()
+    const end = new Date(lastStop.startTime).getTime()
+
+    return periods.filter(period => {
+        const time = new Date(period.startTime).getTime()
+        return time >= start && time <= end
+    })
+}
+
+
+// Weather emoji (used by both the daily rows and the hourly strip)
+
+export function getWeatherEmoji(period) {
+    // "Patchy Fog then Mostly Sunny" becomes ["patchy fog", "mostly sunny"]
+    const parts = period.shortForecast.toLowerCase().split(" then ")
+
+    const first = getEmojiForText(parts[0], period.isDaytime)
+    if (parts.length === 1) return first
+
+    const second = getEmojiForText(parts[1], period.isDaytime)
+
+    // "Sunny then Mostly Sunny" would give ☀️→☀️, so just show one
+    if (first === second) return first
+
+    return `${first}<span class="weather-arrow">→</span>${second}`
+}
+
+function getEmojiForText(forecast, isDaytime) {
+    // Weather that matters most comes first
+    if (forecast.includes("thunder")) return "⛈️"
+    if (forecast.includes("snow")) return "❄️"
+    if (forecast.includes("rain") || forecast.includes("showers") || forecast.includes("drizzle")) return "🌧️"
+    if (forecast.includes("fog")) return "🌁"
+
+    // Night: no sun emoji
+    if (!isDaytime) {
+        if (forecast.includes("cloudy")) return "☁️"
+        return "🌙"
+    }
+
+    // Day: from sunny to cloudy
+    if (forecast.includes("mostly sunny")) return "🌤️"
+    if (forecast.includes("partly")) return "⛅"
+    if (forecast.includes("mostly cloudy")) return "🌥️"
+    if (forecast.includes("cloudy")) return "☁️"
+    return "☀️"
 }
