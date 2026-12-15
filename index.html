@@ -69,11 +69,13 @@
                 <h2 class="section-heading">Weather</h2>
 
                 <section class="current-location-section">
-                    <h2 id="current-location-heading" class="location-label">Find your city</h2>
+                    <div class="location-header">
+                        <h2 id="current-location-heading" class="location-label">Find your city</h2>
+                        <button type="button" id="change-location-btn" class="text-button add-location-btn" hidden>+ Add</button>
+                    </div>
                     <p class="location-intro">Search for your city or ZIP code to see your local forecast, sunrise and sunset, and tonight's moon.</p>
                     <div id="location-row" class="location-row" hidden>
                         <div id="location-switcher" class="location-switcher"></div>
-                        <button type="button" id="change-location-btn" class="text-button">+ Add</button>
                     </div>
                     <form id="location-search-form" class="location-form" autocomplete="off">
                         <div class="location-search">

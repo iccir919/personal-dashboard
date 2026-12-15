@@ -1,17 +1,14 @@
 // Location decisions that don't touch the page, so they can be tested on their own.
 // location.js does the searching, saving and drawing.
 
-// Search stays inside the US until the dashboard can get weather for other countries
-const SEARCH_COUNTRY = "US"
-
 export function getSearchUrl(query) {
-    // Open-Meteo's place search: takes a city ("Portland"), a city and state ("Danville, CA") or a ZIP code
+    // Open-Meteo's place search, worldwide: takes a city ("Tokyo"), a city and state or country
+    // ("Danville, CA" or "Paris, France") or a ZIP or postal code
     const params = new URLSearchParams({
         name: query.trim(),
         count: "5",
         language: "en",
-        format: "json",
-        countryCode: SEARCH_COUNTRY
+        format: "json"
     })
     return `https://geocoding-api.open-meteo.com/v1/search?${params}`
 }

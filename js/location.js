@@ -43,6 +43,7 @@ let highlightedIndex = 0
 
 document.getElementById("change-location-btn").addEventListener("click", () => {
     document.getElementById("location-row").hidden = true
+    document.getElementById("change-location-btn").hidden = true
     searchForm.hidden = false
     document.getElementById("cancel-search-btn").hidden = false
     searchInput.focus()
@@ -145,12 +146,14 @@ function closeSearch() {
 
     searchForm.hidden = true
     document.getElementById("location-row").hidden = false
+    document.getElementById("change-location-btn").hidden = false
 }
 
 function showLocation(location) {
     document.body.classList.remove("needs-location")
     searchForm.hidden = true
     document.getElementById("location-row").hidden = false
+    document.getElementById("change-location-btn").hidden = false
     document.getElementById("current-location-heading").textContent = "Location"
     statusText.textContent = ""
 

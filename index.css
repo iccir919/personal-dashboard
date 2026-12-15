@@ -261,6 +261,24 @@ main {
     margin: 0;
 }
 
+/* "LOCATION" on the left, "+ Add" on the right */
+.location-header {
+    align-self: stretch;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+}
+
+.add-location-btn {
+    padding: 0;
+    font-size: 0.9rem;
+    opacity: 0.8;
+}
+
+.add-location-btn:hover {
+    opacity: 1;
+}
+
 /* Places + "+ Add" on one line */
 .location-row {
     display: flex;
@@ -272,7 +290,7 @@ main {
 .location-switcher {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.25em 1em;
+    gap: 0.5em 1em;
     font-size: 1.25rem;
 }
 
@@ -592,6 +610,11 @@ main {
     line-height: 1.4;
     opacity: 0.85;
     white-space: pre-line;
+}
+
+/* Places outside the US have no written forecast, so there's nothing to show */
+.day-summary:empty {
+    display: none;
 }
 
 /* The open day sits on a soft panel, so it stands apart from the others */

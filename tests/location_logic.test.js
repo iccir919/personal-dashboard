@@ -16,14 +16,16 @@ function loadFixture(name) {
 const zipSearch = loadFixture("geocoding_94612.json")
 const portlandSearch = loadFixture("geocoding_portland.json")
 const noResults = loadFixture("geocoding_no_results.json")
+const tokyoSearch = loadFixture("geocoding_tokyo.json")
 
 // Searching
 
-test("the search URL asks for up to 5 US places", () => {
+test("the search URL asks for up to 5 places, anywhere in the world", () => {
     const url = new URL(getSearchUrl("Portland"))
     assert.equal(url.searchParams.get("name"), "Portland")
     assert.equal(url.searchParams.get("count"), "5")
-    assert.equal(url.searchParams.get("countryCode"), "US")
+    // No country filter: the search used to be limited to the US
+    assert.equal(url.searchParams.has("countryCode"), false)
 })
 
 test("a search with a comma or spaces is sent safely", () => {
@@ -96,4 +98,22 @@ test("places saved by the old ZIP form are recognized", () => {
 test("places without ids never match each other", () => {
     // Otherwise every old place would look like the same place
     assert.equal(isSamePlace({ city: "Oakland" }, { city: "Danville" }), false)
+})
+
+// Searching worldwide
+
+test("a worldwide search lists places in other countries, with their country", () => {
+    const results = getSearchResults(tokyoSearch)
+    assert.deepEqual(results.slice(0, 3).map(describeResult), [
+        "Tokyo · Tokyo, Japan",
+        "Tokyo · Central Province, Papua New Guinea",
+        "Tokyo · Karnali Pradesh, Nepal"
+    ])
+})
+
+test("a place outside the US is saved with its own country and time zone", () => {
+    const [tokyo] = getSearchResults(tokyoSearch)
+    const location = toLocation(tokyo)
+    assert.equal(location.countryCode, "JP")
+    assert.equal(location.timezone, "Asia/Tokyo")
 })

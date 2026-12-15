@@ -1,6 +1,7 @@
 import { saveToCache, loadFromCache } from "./cache.js"
 import { updatePinnedLocation } from "./location.js"
 import { getWeatherAlerts } from "./weather_alerts.js"
+import { usesOpenMeteo, getOpenMeteoUrl, toDailyPeriods, toHourlyPeriods } from "./open_meteo.js"
 import {
     getRainSoonText, pairDaysAndNights, getNext12Hours, getDayHours, getHoursBetween, getWeatherEmoji,
     formatHour, formatWeekday
@@ -26,8 +27,16 @@ function showWeatherError(err) {
 
 export async function getCurrentLocationWeatherProperties(location) {
     currentTimeZone = location.timezone
+
+    // Outside the US: Open-Meteo (which has no alerts, so clear any from the last place)
+    if (usesOpenMeteo(location)) {
+        document.getElementById("weather-alerts").innerHTML = ""
+        getOpenMeteoWeather(location)
+        return
+    }
+
     getWeatherAlerts(location)
-    
+
     // Already know this location's forecast area? Skip the lookup.
     if (location.forecastUrl) {
         currentForecastUrl = location.forecastUrl
@@ -82,6 +91,44 @@ async function get7DayWeatherForecast(forecastUrl) {
     } catch (err) {
         if (forecastUrl === currentForecastUrl) showWeatherError(err)
     }
+}
+
+// Weather outside the US, from Open-Meteo
+
+async function getOpenMeteoWeather(location) {
+    const url = getOpenMeteoUrl(location)
+    // The URL doubles as the "which place is showing" marker, like a forecast URL does
+    currentForecastUrl = url
+    currentHourlyPeriods = null
+    const cacheKey = `open-meteo-${url}`
+
+    // The raw numbers are saved, and turned into periods each time,
+    // so "Today" and "Tonight" are always worked out from the current time
+    let saved = loadFromCache(cacheKey, FORECAST_MAX_AGE_MS)
+
+    if (!saved) {
+        try {
+            const res = await fetch(url)
+            if (!res.ok) throw new Error(`Couldn't load the forecast (status ${res.status})`)
+            const data = await res.json()
+
+            // A newer place was chosen while this was loading, so skip it
+            if (url !== currentForecastUrl) return
+
+            saved = { fetchedAt: new Date().toISOString(), data }
+            saveToCache(cacheKey, saved)
+        } catch (err) {
+            if (url === currentForecastUrl) showWeatherError(err)
+            return
+        }
+    }
+
+    // Turn Open-Meteo's numbers into the same periods the weather service sends (see open_meteo.js)
+    currentHourlyPeriods = toHourlyPeriods(saved.data)
+    render7DayWeatherForecast({
+        generatedAt: saved.fetchedAt,
+        periods: toDailyPeriods(saved.data, new Date())
+    })
 }
 
 function render7DayWeatherForecast(forecast) {
