@@ -223,7 +223,8 @@ function renderLocationSwitcher(current) {
         item.appendChild(switchButton)
 
         // Only pinned places get an unpin ✕
-        if (pinned.some(p => isSamePlace(p, place))) {
+        // Only pinned places get an unpin ✕, and never the last one (there'd be nowhere to switch to)
+        if (pinned.length > 1 && pinned.some(p => isSamePlace(p, place))) {
             const unpinButton = document.createElement("button")
             unpinButton.type = "button"
             unpinButton.className = "unpin-btn"
@@ -250,7 +251,15 @@ function pinLocation(location) {
 function unpinLocation(placeToRemove) {
     const pinned = getPinnedLocations().filter(place => !isSamePlace(place, placeToRemove))
     saveToCache("pinnedLocations", pinned)
-    renderLocationSwitcher(loadFromCache("location"))
+
+    // Removing the place you're looking at: switch to the first one that's left
+    const current = loadFromCache("location")
+    if (isSamePlace(current, placeToRemove) && pinned.length > 0) {
+        switchLocation(pinned[0])
+        return
+    }
+
+    renderLocationSwitcher(current)
 }
 
 function switchLocation(place) {
