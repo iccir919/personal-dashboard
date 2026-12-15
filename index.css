@@ -324,15 +324,20 @@ main {
     opacity: 1;
 }
 
-/* ZIP form (first visit, or after clicking "+ Add") */
-.zip-form {
+/* Place search (first visit, or after clicking "+ Add") */
+.location-form {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 1em;
 }
 
-.zip-form input {
-    width: 11em;
+/* The list of matches hangs below the box, over whatever is underneath */
+.location-search {
+    position: relative;
+}
+
+.location-form input {
+    width: 14em;
     padding: 0.45em 0.75em;
     font: inherit;
     color: white;
@@ -342,14 +347,60 @@ main {
     text-shadow: none;
 }
 
-.zip-form input::placeholder {
+.location-form input::placeholder {
     color: rgba(255, 255, 255, 0.7);
 }
 
-.zip-form input:focus {
+.location-form input:focus {
     outline: none;
     border-color: white;
     background: rgba(255, 255, 255, 0.25);
+}
+
+.location-form .text-button {
+    padding-top: 0.45em;
+}
+
+.location-results {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    z-index: 10;
+    min-width: 100%;
+    width: max-content;
+    max-width: 24em;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-radius: 8px;
+    overflow: hidden;
+    background: rgba(20, 30, 60, 0.92);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+}
+
+.location-result {
+    display: block;
+    width: 100%;
+    padding: 0.5em 0.8em;
+    text-align: left;
+    font: inherit;
+    font-size: 0.95rem;
+    color: white;
+    background: none;
+    border: none;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    cursor: pointer;
+    text-shadow: none;
+}
+
+.location-results li:last-child .location-result {
+    border-bottom: none;
+}
+
+/* Highlighted by the arrow keys, or hovered */
+.location-result.is-highlighted,
+.location-result:hover {
+    background: rgba(255, 255, 255, 0.14);
 }
 
 /* "Loading location..." and error messages */
@@ -715,21 +766,10 @@ main {
 }
 
 /* A bigger, friendlier form */
-.needs-location .zip-form input {
-    width: 9em;
+.needs-location .location-form input {
+    width: 12em;
     font-size: 1.25rem;
     padding: 0.5em 0.75em;
-}
-
-.needs-location .zip-form button[type="submit"] {
-    padding: 0.55em 1.25em;
-    font-size: 1.1rem;
-    font-weight: bold;
-    color: hsl(250, 40%, 25%);
-    background: white;
-    border-radius: 6px;
-    text-decoration: none;
-    text-shadow: none;
 }
 
 /* Wide screens: fill the window so the clock and the welcome sit in the middle */

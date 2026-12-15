@@ -1,6 +1,10 @@
 import { saveToCache, loadFromCache } from "./cache.js"
 import { getCurrentLocationWeatherProperties } from "./weather.js"
 import { getMoonInformation } from "./moon.js"
+import {
+    getSearchUrl, getSearchResults, describeResult, toLocation,
+    isSamePlace, needsUpgrade, upgradePlacesWithZip
+} from "./location_logic.js"
 
 // Current location section
 
@@ -8,73 +12,141 @@ export function getLocationFromLocalStorage() {
     const savedLocation = loadFromCache("location")
     if (savedLocation) {
         showLocation(savedLocation)
-        return
+        upgradeSavedPlaces()
     }
-
-    const storedZipCode = localStorage.getItem("zipCode")
-    if (storedZipCode) getZipCodeProperties(storedZipCode)
 }
 
-// Zip code form
 
-document.getElementById("zip-code-form").addEventListener("submit", handleZipCodeInput)
+// Place search
+
+const searchForm = document.getElementById("location-search-form")
+const searchInput = document.getElementById("location-search-input")
+const resultsList = document.getElementById("location-results")
+const statusText = document.getElementById("current-location-result")
+
+// Wait until typing pauses before searching, instead of searching on every key
+const SEARCH_DELAY_MS = 300
+let searchTimer = null
+
+// The latest search, so a slow, older search can't replace newer results
+let latestQuery = ""
+
+// What's in the list right now, and which one the arrow keys have highlighted
+let currentResults = []
+let highlightedIndex = 0
 
 document.getElementById("change-location-btn").addEventListener("click", () => {
     document.getElementById("location-row").hidden = true
-    document.getElementById("zip-code-form").hidden = false
-    document.getElementById("cancel-zip-btn").hidden = false
-    document.getElementById("zipcode-input").focus()
+    searchForm.hidden = false
+    document.getElementById("cancel-search-btn").hidden = false
+    searchInput.focus()
 })
 
-document.getElementById("cancel-zip-btn").addEventListener("click", () => {
-    document.getElementById("zip-code-form").hidden = true
-    document.getElementById("location-row").hidden = false
+document.getElementById("cancel-search-btn").addEventListener("click", closeSearch)
+
+searchInput.addEventListener("input", () => {
+    clearTimeout(searchTimer)
+    searchTimer = setTimeout(() => searchPlaces(searchInput.value), SEARCH_DELAY_MS)
 })
 
-function handleZipCodeInput(e) {
-    e.preventDefault()
+searchInput.addEventListener("keydown", event => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        // Move the highlight, wrapping around at either end
+        event.preventDefault()
+        if (currentResults.length === 0) return
+        const step = event.key === "ArrowDown" ? 1 : -1
+        highlightedIndex = (highlightedIndex + step + currentResults.length) % currentResults.length
+        renderResults()
+    }
 
-    const zipCodeInput = document.getElementById("zipcode-input")
-    const zipCode = zipCodeInput.value
-    zipCodeInput.value = ""
-    getZipCodeProperties(zipCode)
-}
+    if (event.key === "Escape") closeSearch()
+})
 
-async function getZipCodeProperties(zipCode) {
-    const currentLocationResultDiv = document.getElementById("current-location-result")
-    currentLocationResultDiv.textContent = "Loading location..."
+searchForm.addEventListener("submit", event => {
+    // Enter picks the highlighted match
+    event.preventDefault()
+    if (currentResults.length > 0) choosePlace(currentResults[highlightedIndex])
+})
+
+async function searchPlaces(query) {
+    latestQuery = query.trim()
+
+    // One letter matches too much to be useful
+    if (latestQuery.length < 2) {
+        showResults([])
+        statusText.textContent = ""
+        return
+    }
 
     try {
-        const res = await fetch(`https://api.zippopotam.us/us/${zipCode}`)
-        if (!res.ok) {
-            if (res.status === 404) throw new Error(`Zip code ${zipCode} not found`)
-            throw new Error(`Error: ${res.status}`)
-        }
-
+        const res = await fetch(getSearchUrl(latestQuery))
+        if (!res.ok) throw new Error(`Couldn't search places (status ${res.status})`)
         const data = await res.json()
-        const place = data.places[0]
-        const location = {
-            zipCode: data["post code"],
-            city: place["place name"],
-            state: place["state abbreviation"],
-            latitude: place.latitude,
-            longitude: place.longitude
-        }
 
-        saveToCache("location", location)
-        pinLocation(location)
-        showLocation(location)
+        // Typed something else while this was loading? Skip it.
+        if (query.trim() !== latestQuery) return
+
+        const results = getSearchResults(data)
+        showResults(results)
+        statusText.textContent = results.length === 0 ? "No places found. Try adding a state, like Danville, CA." : ""
     } catch (err) {
-        currentLocationResultDiv.textContent = err.message
+        console.error(err)
+        statusText.textContent = "Couldn't search right now. Check your connection and try again."
     }
+}
+
+function showResults(results) {
+    currentResults = results
+    highlightedIndex = 0
+    renderResults()
+}
+
+function renderResults() {
+    resultsList.innerHTML = ""
+    resultsList.hidden = currentResults.length === 0
+
+    currentResults.forEach((result, index) => {
+        const button = document.createElement("button")
+        button.type = "button"
+        button.className = "location-result"
+        if (index === highlightedIndex) button.classList.add("is-highlighted")
+        button.textContent = describeResult(result)
+        button.addEventListener("click", () => choosePlace(result))
+
+        const item = document.createElement("li")
+        item.appendChild(button)
+        resultsList.appendChild(item)
+    })
+}
+
+function choosePlace(result) {
+    const location = toLocation(result)
+    saveToCache("location", location)
+    pinLocation(location)
+    closeSearch()
+    showLocation(location)
+}
+
+function closeSearch() {
+    clearTimeout(searchTimer)
+    searchInput.value = ""
+    latestQuery = ""
+    showResults([])
+    statusText.textContent = ""
+
+    // Before any place is saved, the search box is all there is, so it stays open
+    if (!loadFromCache("location")) return
+
+    searchForm.hidden = true
+    document.getElementById("location-row").hidden = false
 }
 
 function showLocation(location) {
     document.body.classList.remove("needs-location")
-    document.getElementById("zip-code-form").hidden = true
+    searchForm.hidden = true
     document.getElementById("location-row").hidden = false
     document.getElementById("current-location-heading").textContent = "Location"
-    document.getElementById("current-location-result").textContent = ""
+    statusText.textContent = ""
 
     renderLocationSwitcher(location)
 
@@ -83,6 +155,34 @@ function showLocation(location) {
     getMoonInformation(location.latitude, location.longitude)
     document.getElementById("moon-section").style.display = "flex"
 }
+
+
+// Places saved with the old ZIP form
+
+async function upgradeSavedPlaces() {
+    // Places saved before the search box don't know their time zone.
+    // Look each one up once, by its ZIP code, and save the extra details.
+    const zipCodes = new Set(
+        [loadFromCache("location"), ...getPinnedLocations()].filter(needsUpgrade).map(place => place.zipCode)
+    )
+
+    for (const zipCode of zipCodes) {
+        try {
+            const res = await fetch(getSearchUrl(zipCode))
+            if (!res.ok) continue
+            const [result] = getSearchResults(await res.json())
+            if (!result) continue
+
+            saveToCache("pinnedLocations", upgradePlacesWithZip(getPinnedLocations(), zipCode, result))
+            const [current] = upgradePlacesWithZip([loadFromCache("location")], zipCode, result)
+            saveToCache("location", current)
+        } catch (err) {
+            // Not urgent: it will try again next time
+            console.error("Couldn't upgrade saved place", zipCode, err)
+        }
+    }
+}
+
 
 // Pinned locations
 
@@ -93,7 +193,7 @@ function getPinnedLocations() {
 export function updatePinnedLocation(location) {
     // Replace the pinned copy of this place with the updated one
     const pinned = getPinnedLocations().map(place =>
-        place.zipCode === location.zipCode ? location : place
+        isSamePlace(place, location) ? { ...place, ...location } : place
     )
     saveToCache("pinnedLocations", pinned)
 }
@@ -103,7 +203,7 @@ function renderLocationSwitcher(current) {
     switcher.innerHTML = ""
 
     const pinned = getPinnedLocations()
-    const currentIsPinned = pinned.some(place => place.zipCode === current.zipCode)
+    const currentIsPinned = pinned.some(place => isSamePlace(place, current))
 
     // Show every pinned place, plus the current one at the end if it isn't pinned
     const places = currentIsPinned ? pinned : [...pinned, current]
@@ -116,20 +216,21 @@ function renderLocationSwitcher(current) {
         switchButton.type = "button"
         switchButton.className = "pinned-location-btn"
         switchButton.textContent = place.city
-        if (place.zipCode === current.zipCode) switchButton.classList.add("is-current")
+        // Hovering shows where it is, for places with the same name
+        if (place.region) switchButton.title = `${place.city}, ${place.region}`
+        if (isSamePlace(place, current)) switchButton.classList.add("is-current")
         switchButton.addEventListener("click", () => switchLocation(place))
         item.appendChild(switchButton)
 
         // Only pinned places get an unpin ✕
-        const placeIsPinned = pinned.some(p => p.zipCode === place.zipCode)
-        if (placeIsPinned) {
+        if (pinned.some(p => isSamePlace(p, place))) {
             const unpinButton = document.createElement("button")
             unpinButton.type = "button"
             unpinButton.className = "unpin-btn"
             unpinButton.textContent = "✕"
             unpinButton.title = `Unpin ${place.city}`
             unpinButton.setAttribute("aria-label", `Unpin ${place.city}`)
-            unpinButton.addEventListener("click", () => unpinLocation(place.zipCode))
+            unpinButton.addEventListener("click", () => unpinLocation(place))
             item.appendChild(unpinButton)
         }
 
@@ -140,14 +241,14 @@ function renderLocationSwitcher(current) {
 function pinLocation(location) {
     const pinned = getPinnedLocations()
     // Don't add the same place twice
-    if (pinned.some(place => place.zipCode === location.zipCode)) return
+    if (pinned.some(place => isSamePlace(place, location))) return
 
     pinned.push(location)
     saveToCache("pinnedLocations", pinned)
 }
 
-function unpinLocation(zipCode) {
-    const pinned = getPinnedLocations().filter(place => place.zipCode !== zipCode)
+function unpinLocation(placeToRemove) {
+    const pinned = getPinnedLocations().filter(place => !isSamePlace(place, placeToRemove))
     saveToCache("pinnedLocations", pinned)
     renderLocationSwitcher(loadFromCache("location"))
 }
