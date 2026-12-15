@@ -3,17 +3,23 @@ import { getCurrentLocationWeatherProperties } from "./weather.js"
 import { getMoonInformation } from "./moon.js"
 import {
     getSearchUrl, getSearchResults, describeResult, toLocation,
-    isSamePlace, needsUpgrade, upgradePlacesWithZip
+    isSamePlace, isOldFormatPlace
 } from "./location_logic.js"
 
 // Current location section
 
 export function getLocationFromLocalStorage() {
     const savedLocation = loadFromCache("location")
-    if (savedLocation) {
-        showLocation(savedLocation)
-        upgradeSavedPlaces()
+
+    // Places saved by the old ZIP form can't be matched up with each other,
+    // so start fresh: the "Find your city" screen asks for them again
+    if (isOldFormatPlace(savedLocation)) {
+        localStorage.removeItem("location")
+        localStorage.removeItem("pinnedLocations")
+        return
     }
+
+    if (savedLocation) showLocation(savedLocation)
 }
 
 
@@ -154,33 +160,6 @@ function showLocation(location) {
     document.getElementById("weather-section").style.display = "block"
     getMoonInformation(location.latitude, location.longitude)
     document.getElementById("moon-section").style.display = "flex"
-}
-
-
-// Places saved with the old ZIP form
-
-async function upgradeSavedPlaces() {
-    // Places saved before the search box don't know their time zone.
-    // Look each one up once, by its ZIP code, and save the extra details.
-    const zipCodes = new Set(
-        [loadFromCache("location"), ...getPinnedLocations()].filter(needsUpgrade).map(place => place.zipCode)
-    )
-
-    for (const zipCode of zipCodes) {
-        try {
-            const res = await fetch(getSearchUrl(zipCode))
-            if (!res.ok) continue
-            const [result] = getSearchResults(await res.json())
-            if (!result) continue
-
-            saveToCache("pinnedLocations", upgradePlacesWithZip(getPinnedLocations(), zipCode, result))
-            const [current] = upgradePlacesWithZip([loadFromCache("location")], zipCode, result)
-            saveToCache("location", current)
-        } catch (err) {
-            // Not urgent: it will try again next time
-            console.error("Couldn't upgrade saved place", zipCode, err)
-        }
-    }
 }
 
 

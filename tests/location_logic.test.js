@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import {
     getSearchUrl, getSearchResults, describeResult, toLocation,
-    isSamePlace, needsUpgrade, upgradePlace, upgradePlacesWithZip
+    isSamePlace, isOldFormatPlace
 } from "../js/location_logic.js"
 
 // Real responses from Open-Meteo's place search, saved in tests/fixtures,
@@ -16,17 +16,6 @@ function loadFixture(name) {
 const zipSearch = loadFixture("geocoding_94612.json")
 const portlandSearch = loadFixture("geocoding_portland.json")
 const noResults = loadFixture("geocoding_no_results.json")
-
-// A place saved with the old ZIP form, before the search box existed
-const oldOakland = {
-    zipCode: "94612",
-    city: "Oakland",
-    state: "CA",
-    latitude: "37.8126",
-    longitude: "-122.2443",
-    forecastUrl: "https://api.weather.gov/gridpoints/MTR/99,105/forecast"
-}
-
 
 // Searching
 
@@ -92,60 +81,19 @@ test("places with the same name but different ids are different places", () => {
 })
 
 
-// Upgrading places saved with the old ZIP form
+// Places saved by the old ZIP form
 
-test("only old ZIP-form places need upgrading", () => {
+test("places saved by the old ZIP form are recognized", () => {
     const [oakland] = getSearchResults(zipSearch)
-    assert.equal(needsUpgrade(oldOakland), true)
-    assert.equal(needsUpgrade(toLocation(oakland)), false)
-    assert.equal(needsUpgrade(null), false)
+    const oldOakland = { zipCode: "94612", city: "Oakland", state: "CA", latitude: "37.8126", longitude: "-122.2443" }
+
+    assert.equal(isOldFormatPlace(oldOakland), true)
+    assert.equal(isOldFormatPlace(toLocation(oakland)), false)
+    // Nothing saved yet isn't an old place
+    assert.equal(isOldFormatPlace(null), false)
 })
 
-test("upgrading adds the time zone and country without changing the place's weather", () => {
-    const [oakland] = getSearchResults(zipSearch)
-    const upgraded = upgradePlace(oldOakland, oakland)
-
-    // New details
-    assert.equal(upgraded.timezone, "America/Los_Angeles")
-    assert.equal(upgraded.countryCode, "US")
-    assert.equal(upgraded.id, 5378538)
-
-    // Unchanged, so the forecast stays exactly the same
-    assert.equal(upgraded.latitude, "37.8126")
-    assert.equal(upgraded.longitude, "-122.2443")
-    assert.equal(upgraded.forecastUrl, oldOakland.forecastUrl)
-    assert.equal(upgraded.city, "Oakland")
-})
-
-test("an upgraded place still matches its not-yet-upgraded copy", () => {
-    // While upgrading, the current place and its pinned copy can briefly differ
-    const [oakland] = getSearchResults(zipSearch)
-    const upgraded = upgradePlace(oldOakland, oakland)
-    assert.equal(isSamePlace(upgraded, oldOakland), true)
-    assert.equal(needsUpgrade(upgraded), false)
-})
-
-test("upgrading one ZIP leaves the other saved places alone", () => {
-    const oldSanFrancisco = { ...oldOakland, zipCode: "94103", city: "San Francisco" }
-    const [oakland] = getSearchResults(zipSearch)
-
-    const places = upgradePlacesWithZip([oldOakland, oldSanFrancisco], "94612", oakland)
-
-    assert.equal(places[0].timezone, "America/Los_Angeles")
-    assert.equal(places[1].city, "San Francisco")
-    assert.equal(places[1].timezone, undefined)
-})
-
-test("two ZIPs in the same city stay two separate places (the 'all Danville' bug)", () => {
-    // Both ZIPs find the same city, so both upgrades get the same id.
-    // Each place must keep its own ZIP and name, and not be merged into the other.
-    const oldOakland2 = { ...oldOakland, zipCode: "94610", city: "Oakland Hills" }
-    const [oakland] = getSearchResults(zipSearch)
-
-    let places = [oldOakland, oldOakland2]
-    places = upgradePlacesWithZip(places, "94612", oakland)
-    places = upgradePlacesWithZip(places, "94610", oakland)
-
-    assert.deepEqual(places.map(place => [place.zipCode, place.city]), [["94612", "Oakland"], ["94610", "Oakland Hills"]])
-    assert.ok(places.every(place => place.timezone === "America/Los_Angeles"))
+test("places without ids never match each other", () => {
+    // Otherwise every old place would look like the same place
+    assert.equal(isSamePlace({ city: "Oakland" }, { city: "Danville" }), false)
 })

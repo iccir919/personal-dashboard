@@ -42,37 +42,11 @@ export function toLocation(result) {
 }
 
 export function isSamePlace(a, b) {
-    // Places found by search have an id. Places saved with the old ZIP form have a ZIP code,
-    // and keep it after they're upgraded, so either one can match.
-    if (!a || !b) return false
-    if (a.id !== undefined && a.id === b.id) return true
-    if (a.zipCode !== undefined && a.zipCode === b.zipCode) return true
-    return false
+    // Every place found by search has its own id
+    return Boolean(a && b) && a.id !== undefined && a.id === b.id
 }
 
-export function needsUpgrade(place) {
-    // Places saved with the old ZIP form don't know their time zone yet
-    return Boolean(place) && !place.timezone && Boolean(place.zipCode)
-}
-
-export function upgradePlace(oldPlace, result) {
-    // Adds the new details to a place saved with the old ZIP form.
-    // Its name, coordinates and saved forecast link stay as they were, so its weather doesn't change.
-    return {
-        ...oldPlace,
-        id: result.id,
-        region: result.admin1 ?? "",
-        country: result.country ?? "",
-        countryCode: result.country_code,
-        timezone: result.timezone
-    }
-}
-
-export function upgradePlacesWithZip(places, zipCode, result) {
-    // Upgrades every old place saved with this ZIP code, and leaves the rest alone.
-    // Matches by ZIP code, the one thing old places are sure to have.
-    // (Two ZIPs in the same city get the same id, so the id can't be trusted here.)
-    return places.map(place =>
-        place?.zipCode === zipCode && needsUpgrade(place) ? upgradePlace(place, result) : place
-    )
+export function isOldFormatPlace(place) {
+    // Places saved by the old ZIP form, before the search box, have no id
+    return Boolean(place) && place.id === undefined
 }
