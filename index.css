@@ -88,7 +88,7 @@ main {
 
 /* The weather column starts right at the top, level with the page title */
 .right-col .section-heading {
-    margin: 0.25em 0 0.5em;
+    margin: 0.25em 0 0.85em;
 }
 
 
@@ -285,6 +285,7 @@ main {
     flex-wrap: wrap;
     align-items: baseline;
     gap: 0.5em 1.5em;
+    margin-top: 0.35em;
 }
 
 .location-switcher {
