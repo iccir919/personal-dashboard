@@ -1,5 +1,6 @@
 import { getTimes, getMoonIllumination, getMoonPosition, getMoonTimes } from "./suncalc.js"
 import { getPhaseName, findMoonPhases, getMoonPath, getMoonTilt } from "./moon_math.js"
+import { getUtcOffset, formatTime, isSameDay } from "./time_zone.js"
 
 // Moon, sunrise and sunset, all calculated right here in the browser with SunCalc.
 // No API means nothing to wait for and nothing that can go down.
@@ -7,15 +8,18 @@ import { getPhaseName, findMoonPhases, getMoonPath, getMoonTilt } from "./moon_m
 const DAY_MS = 24 * 60 * 60 * 1000
 
 
-// Today's moon (and the sun)
+// Today's moon (and the sun), for a place and in its own time
 
-export function getMoonInformation(latitude, longitude) {
+export function getMoonInformation(location) {
     const now = new Date()
-    // Minutes east of UTC, like -480 for Pacific time, so SunCalc uses today's local calendar day
-    const utcOffset = -now.getTimezoneOffset()
+    // The place's time zone, like "Asia/Tokyo", so its times read as local times there
+    const timeZone = location.timezone
+    // Minutes ahead of UTC there, like 540 for Tokyo, so SunCalc uses the place's own calendar day.
+    // (Oakland's evening is already tomorrow morning in Tokyo, and that's the sunrise to show.)
+    const utcOffset = getUtcOffset(now, timeZone)
     // Saved locations store coordinates as text ("37.8126"), so turn them into numbers
-    const lat = Number(latitude)
-    const lon = Number(longitude)
+    const lat = Number(location.latitude)
+    const lon = Number(location.longitude)
 
     const { fraction, phase, waxing, angle } = getMoonIllumination(now)
 
@@ -30,23 +34,20 @@ export function getMoonInformation(latitude, longitude) {
     drawMoon(fraction, waxing, brightLimbAngle)
 
     const sun = getTimes(now, lat, lon, 0, utcOffset)
-    document.getElementById("sunrise").textContent = formatTime(sun.sunrise)
-    document.getElementById("sunset").textContent = formatTime(sun.sunset)
+    document.getElementById("sunrise").textContent = formatTime(sun.sunrise, timeZone)
+    document.getElementById("sunset").textContent = formatTime(sun.sunset, timeZone)
 
     // Moonrise and moonset go in a hover tooltip on the big moon.
     // Some days the moon only rises or only sets, so either one can be missing.
     const moon = getMoonTimes(now, lat, lon, utcOffset)
     const moonTimes = []
-    if (moon.rise) moonTimes.push(`Moonrise ${formatTime(moon.rise)}`)
-    if (moon.set) moonTimes.push(`Moonset ${formatTime(moon.set)}`)
+    if (moon.rise) moonTimes.push(`Moonrise ${formatTime(moon.rise, timeZone)}`)
+    if (moon.set) moonTimes.push(`Moonset ${formatTime(moon.set, timeZone)}`)
 
     document.querySelector(".moon-container").title = moonTimes.join(" · ")
-}
 
-function formatTime(date) {
-    // A Date becomes "5:06 PM". Near the poles the sun can skip rising or setting, so it may be missing.
-    if (!date) return "N/A"
-    return date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
+    // The timeline's dates follow the place too
+    getMoonPhases(timeZone)
 }
 
 
@@ -59,14 +60,14 @@ const PHASE_EMOJI = {
     "Last Quarter": "🌗"
 }
 
-export function getMoonPhases() {
+function getMoonPhases(timeZone) {
     // About a month back and a month ahead covers three past phases and three upcoming ones
     const now = Date.now()
     const phases = findMoonPhases(now - 35 * DAY_MS, now + 35 * DAY_MS)
-    showMoonPhases(phases)
+    showMoonPhases(phases, timeZone)
 }
 
-function showMoonPhases(phases) {
+function showMoonPhases(phases, timeZone) {
     const now = new Date()
 
     // Position of the first phase that hasn't happened yet
@@ -76,17 +77,17 @@ function showMoonPhases(phases) {
     // Three before it, and it plus two more after
     const shown = phases.slice(Math.max(0, nextIndex - 3), nextIndex + 3)
 
-    document.getElementById("moon-timeline").innerHTML = shown.map(renderTimelinePhase).join("")
+    document.getElementById("moon-timeline").innerHTML = shown.map(phase => renderTimelinePhase(phase, timeZone)).join("")
 }
 
-function renderTimelinePhase(phase) {
-    const isToday = phase.date.toDateString() === new Date().toDateString()
+function renderTimelinePhase(phase, timeZone) {
+    const isToday = isSameDay(phase.date, new Date(), timeZone)
     const isPast = phase.date <= new Date()
 
     // Today's phase shows its time; the rest show their date
     const label = isToday
-        ? phase.date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
-        : phase.date.toLocaleDateString("en-US", { month: "short", day: "numeric" })
+        ? formatTime(phase.date, timeZone)
+        : phase.date.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone })
 
     const classes = ["moon-timeline-phase"]
     if (isPast) classes.push("is-past")
@@ -94,7 +95,7 @@ function renderTimelinePhase(phase) {
 
     // Hovering shows the exact moment, like "Full Moon · Wed, Dec 23 at 5:28 PM"
     const exactTime = phase.date.toLocaleString("en-US", {
-        weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit"
+        weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone
     }).replace(/, (?=\d+:)/, " at ")
 
     return `

@@ -161,7 +161,7 @@ function showLocation(location) {
 
     getCurrentLocationWeatherProperties(location)
     document.getElementById("weather-section").style.display = "block"
-    getMoonInformation(location.latitude, location.longitude)
+    getMoonInformation(location)
     document.getElementById("moon-section").style.display = "flex"
 }
 

@@ -164,7 +164,10 @@ function render7DayWeatherForecast(forecast) {
     currentForecast = forecast
     const forecastGenerationDatetime = new Date(forecast.generatedAt)
 
-    document.getElementById("weather-last-updated").innerText = `Forecast generated: ${forecastGenerationDatetime.toLocaleDateString()} at ${forecastGenerationDatetime.toLocaleTimeString()}`
+    // In the place's own time, like the rest of the forecast
+    const generatedDate = forecastGenerationDatetime.toLocaleDateString("en-US", { timeZone: currentTimeZone })
+    const generatedTime = forecastGenerationDatetime.toLocaleTimeString("en-US", { timeZone: currentTimeZone })
+    document.getElementById("weather-last-updated").innerText = `Forecast generated: ${generatedDate} at ${generatedTime}`
 
     // Today and the next 6 days, each a day plus its night (see weather_logic.js)
     const unit = getUnit()
