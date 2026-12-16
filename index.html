@@ -91,7 +91,14 @@
                     <div id="weather-alerts"></div>
                     <p id="rain-soon" class="rain-soon"></p>
                     <div id="forecast-container">
-                        <h3 id="future-forecast-heading">Forecast</h3>
+                        <div class="forecast-header">
+                            <h3 id="future-forecast-heading">Forecast</h3>
+                            <div class="unit-switch" role="group" aria-label="Temperature unit">
+                                <button type="button" class="unit-btn" data-unit="F">°F</button>
+                                <span class="unit-divider" aria-hidden="true">|</span>
+                                <button type="button" class="unit-btn" data-unit="C">°C</button>
+                            </div>
+                        </div>
                         <!-- One dropdown row per day; filled in by render7DayWeatherForecast -->
                         <div id="future-forecast-container"></div>
                     </div>

@@ -444,11 +444,49 @@ main {
     flex-direction: column;
 }
 
-/* "Forecast" label (font styles are in Base) */
-#forecast-container h3 {
+/* "FORECAST" on the left, the °F | °C switch on the right (font styles are in Base) */
+.forecast-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
     margin: 1em 0 0.25em;
     padding-bottom: 0.4em;
     border-bottom: 1px solid rgba(255, 255, 255, 0.3);
+}
+
+#forecast-container h3 {
+    margin: 0;
+}
+
+/* The unit in use is bold; the other is faded and underlined, like a link */
+.unit-btn {
+    background: none;
+    border: none;
+    color: white;
+    font: inherit;
+    font-size: 0.9rem;
+    padding: 0;
+    cursor: pointer;
+    opacity: 0.6;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+
+.unit-btn:hover {
+    opacity: 1;
+}
+
+.unit-btn[aria-pressed="true"] {
+    opacity: 1;
+    font-weight: bold;
+    text-decoration: none;
+    cursor: default;
+}
+
+.unit-divider {
+    font-size: 0.9rem;
+    opacity: 0.4;
+    margin: 0 0.35em;
 }
 
 /* Each row: name | icon | wind | temperatures */

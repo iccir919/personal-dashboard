@@ -23,7 +23,8 @@ const EARLY = new Date("2026-12-16T03:00:00+09:00")
 
 // Shortcuts for reading results
 const inTokyo = period => formatHour(period.startTime, TOKYO)
-const summarize = ({ day, night }) => [day.name, night ? night.temperature : null, day.temperature]
+// Temperatures are kept exact (they're rounded when drawn), so round them here to compare
+const summarize = ({ day, night }) => [day.name, night ? Math.round(night.temperature) : null, Math.round(day.temperature)]
 
 
 // Which weather source
@@ -74,14 +75,15 @@ test("every hour of the 8 days becomes an hourly period", () => {
     assert.equal(inTokyo(hours[0]), "12 AM")
 })
 
-test("an hour keeps the fields the dashboard uses, rounded and in words", () => {
+test("an hour keeps the fields the dashboard uses, with the weather in words", () => {
     // 8 AM Thursday in Tokyo is the 33rd hour in the fixture (index 32):
     // 3.7°C, weather code 53, 11% chance of rain, wind 5.2 km/h from 348°
     const hour = toHourlyPeriods(tokyoData)[32]
     assert.deepEqual(hour, {
         startTime: "2026-12-16T23:00:00.000Z",
         endTime: "2026-12-17T00:00:00.000Z",
-        temperature: 4,
+        temperature: 3.7,
+        temperatureUnit: "C",
         shortForecast: "Drizzle",
         isDaytime: true,
         probabilityOfPrecipitation: { value: 11 },

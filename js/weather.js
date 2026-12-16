@@ -2,6 +2,7 @@ import { saveToCache, loadFromCache } from "./cache.js"
 import { updatePinnedLocation } from "./location.js"
 import { getWeatherAlerts } from "./weather_alerts.js"
 import { usesOpenMeteo, getOpenMeteoUrl, toDailyPeriods, toHourlyPeriods } from "./open_meteo.js"
+import { getDefaultUnit, inUnit } from "./units.js"
 import {
     getRainSoonText, pairDaysAndNights, getNext12Hours, getDayHours, getHoursBetween, getWeatherEmoji,
     formatHour, formatWeekday
@@ -12,9 +13,37 @@ import {
 // Shared weather state
 let currentForecastUrl = null
 let currentHourlyPeriods = null
+// The forecast on screen, kept in its source's units so the °F | °C switch can redraw it
+let currentForecast = null
 // The place's time zone, like "America/Los_Angeles", so times read as local times there
 let currentTimeZone = undefined
 const FORECAST_MAX_AGE_MS = 30 * 60 * 1000 // 30 minutes
+
+// °F | °C switch
+
+// "F" (°F and mph) or "C" (°C and km/h): the reader's pick, or a guess from their browser's language
+const UNIT_KEY = "temperatureUnit"
+
+function getUnit() {
+    return localStorage.getItem(UNIT_KEY) ?? getDefaultUnit(navigator.language)
+}
+
+function showUnitSwitch() {
+    document.querySelectorAll(".unit-btn").forEach(button => {
+        button.setAttribute("aria-pressed", String(button.dataset.unit === getUnit()))
+    })
+}
+
+document.querySelectorAll(".unit-btn").forEach(button => {
+    button.addEventListener("click", () => {
+        localStorage.setItem(UNIT_KEY, button.dataset.unit)
+        showUnitSwitch()
+        // Redraw from the saved forecast; nothing new to download
+        if (currentForecast) render7DayWeatherForecast(currentForecast)
+    })
+})
+
+showUnitSwitch()
 
 function showWeatherError(err) {
     console.error("Error loading weather", err)
@@ -132,12 +161,14 @@ async function getOpenMeteoWeather(location) {
 }
 
 function render7DayWeatherForecast(forecast) {
+    currentForecast = forecast
     const forecastGenerationDatetime = new Date(forecast.generatedAt)
 
     document.getElementById("weather-last-updated").innerText = `Forecast generated: ${forecastGenerationDatetime.toLocaleDateString()} at ${forecastGenerationDatetime.toLocaleTimeString()}`
 
     // Today and the next 6 days, each a day plus its night (see weather_logic.js)
-    const rows = pairDaysAndNights(forecast.periods)
+    const unit = getUnit()
+    const rows = pairDaysAndNights(forecast.periods.map(period => inUnit(period, unit)))
 
     document.getElementById("future-forecast-container").innerHTML =
         rows.map((row, index) => renderDayRow(row, index === 0)).join("")
@@ -225,6 +256,7 @@ async function getHourlyForecast(forecastUrl) {
             startTime: period.startTime,
             endTime: period.endTime,
             temperature: period.temperature,
+            temperatureUnit: period.temperatureUnit,
             shortForecast: period.shortForecast,
             isDaytime: period.isDaytime,
             probabilityOfPrecipitation: period.probabilityOfPrecipitation
@@ -244,16 +276,20 @@ function renderAllHourlyStrips() {
 
     renderRainSoon(currentHourlyPeriods)
 
+    // Every hour in the reader's units
+    const unit = getUnit()
+    const hourly = currentHourlyPeriods.map(period => inUnit(period, unit))
+
     document.querySelectorAll(".day-row .hourly-strip").forEach(strip => {
         const isToday = strip.dataset.today === "true"
         const stops = isToday
-            ? getNext12Hours(currentHourlyPeriods, new Date())
-            : getDayHours(currentHourlyPeriods, strip.dataset.dayStart)
+            ? getNext12Hours(hourly, new Date())
+            : getDayHours(hourly, strip.dataset.dayStart)
 
         if (stops.length === 0) return
 
         // Every hour from the first stop to the last, for the curve
-        const hours = getHoursBetween(currentHourlyPeriods, stops[0], stops.at(-1))
+        const hours = getHoursBetween(hourly, stops[0], stops.at(-1))
 
         // The stops sit in equal columns, so the chart below can line up with them
         strip.innerHTML = `

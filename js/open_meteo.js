@@ -81,7 +81,9 @@ export function toHourlyPeriods(data) {
         return {
             startTime: new Date(start).toISOString(),
             endTime: new Date(start + HOUR_MS).toISOString(),
-            temperature: Math.round(hourly.temperature_2m[i]),
+            // Kept exact; it's rounded when drawn, after any change to °F
+            temperature: hourly.temperature_2m[i],
+            temperatureUnit: "C",
             shortForecast: describeWeatherCode(hourly.weather_code[i], isDaytime),
             isDaytime,
             probabilityOfPrecipitation: { value: hourly.precipitation_probability[i] },
@@ -127,7 +129,8 @@ export function toDailyPeriods(data, now) {
                 startTime: new Date(dayStart).toISOString(),
                 endTime: new Date(nightStart).toISOString(),
                 isDaytime: true,
-                temperature: Math.round(daily.temperature_2m_max[d]),
+                temperature: daily.temperature_2m_max[d],
+                temperatureUnit: "C",
                 shortForecast: describeWeatherCode(daily.weather_code[d], true),
                 probabilityOfPrecipitation: { value: daily.precipitation_probability_max[d] },
                 ...describeWind(daily.wind_speed_10m_max[d], daily.wind_direction_10m_dominant[d]),
@@ -161,6 +164,7 @@ function makeNight(hours, startMs, endMs, name) {
         endTime: new Date(endMs).toISOString(),
         isDaytime: false,
         temperature: coldest,
+        temperatureUnit: "C",
         shortForecast: worst.shortForecast,
         probabilityOfPrecipitation: { value: wettest },
         windSpeed: worst.windSpeed,
