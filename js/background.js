@@ -1,5 +1,5 @@
 import { loadFromCache } from "./cache.js"
-import { getTimes } from "./suncalc.js"
+import { pickHomePlace, getTimeOfDay } from "./time_of_day.js"
 
 // Background: random gradient, with colors that follow the time of day
 
@@ -15,36 +15,14 @@ const TIME_OF_DAY_COLORS = {
 let currentTimeOfDay = null
 
 export function getRandomBackground() {
-    const timeOfDay = getTimeOfDay()
+    // Your day, from the first pinned place on your clock (see time_of_day.js)
+    const now = new Date()
+    const home = pickHomePlace(loadFromCache("pinnedLocations") || [], now)
+    const timeOfDay = getTimeOfDay(now, home)
     if (timeOfDay === currentTimeOfDay) return
 
     currentTimeOfDay = timeOfDay
     document.body.style.backgroundImage = generateGradient(timeOfDay)
-}
-
-function getTimeOfDay() {
-    const now = new Date()
-
-    // Today's sunrise and sunset for the saved location, otherwise typical times
-    const location = loadFromCache("location")
-    const sun = location
-        ? getTimes(now, Number(location.latitude), Number(location.longitude), 0, -now.getTimezoneOffset())
-        : null
-
-    const sunriseMinutes = sun?.sunrise ? dateToMinutes(sun.sunrise) : 6 * 60 + 45
-    const sunsetMinutes = sun?.sunset ? dateToMinutes(sun.sunset) : 17 * 60
-    const nowMinutes = dateToMinutes(now)
-
-    // Within an hour of sunrise or sunset counts as dawn or dusk
-    if (Math.abs(nowMinutes - sunriseMinutes) <= 60) return "dawn"
-    if (Math.abs(nowMinutes - sunsetMinutes) <= 60) return "dusk"
-    if (nowMinutes > sunriseMinutes && nowMinutes < sunsetMinutes) return "day"
-    return "night"
-}
-
-function dateToMinutes(date) {
-    // 5:06 PM becomes 1026 (minutes since midnight)
-    return date.getHours() * 60 + date.getMinutes()
 }
 
 function generateGradient(timeOfDay) {
