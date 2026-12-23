@@ -30,3 +30,29 @@ export function isSameDay(first, second, timeZone) {
     const day = date => date.toLocaleDateString("en-US", { timeZone })
     return day(first) === day(second)
 }
+
+// Is the place in a different time zone from this computer right now?
+// Compared by offset, so San Francisco (also Pacific) counts as the same as Oakland.
+export function isOtherTimeZone(date, timeZone) {
+    if (!timeZone) return false
+    return getUtcOffset(date, timeZone) !== getUtcOffset(date, undefined)
+}
+
+// The line under the clock: "Tokyo · 1:35 PM", plus the weekday when it's a
+// different day there ("Tokyo · 1:35 PM Wednesday"). Empty when the place shares your time.
+export function getPlaceClockText(date, city, timeZone) {
+    if (!isOtherTimeZone(date, timeZone)) return ""
+
+    const time = formatTime(date, timeZone)
+    const weekdayThere = date.toLocaleDateString("en-US", { weekday: "long", timeZone })
+    const weekdayHere = date.toLocaleDateString("en-US", { weekday: "long" })
+
+    return weekdayThere === weekdayHere
+        ? `${city} · ${time}`
+        : `${city} · ${time} ${weekdayThere}`
+}
+
+// The note in the weather section: "Times in Tokyo time". Empty when the place shares your time.
+export function getTimeZoneNote(date, city, timeZone) {
+    return isOtherTimeZone(date, timeZone) ? `Times in ${city} time` : ""
+}

@@ -1,6 +1,7 @@
 import { saveToCache, loadFromCache } from "./cache.js"
 import { getCurrentLocationWeatherProperties } from "./weather.js"
 import { getMoonInformation } from "./moon.js"
+import { setClockPlace } from "./clock.js"
 import {
     getSearchUrl, getSearchResults, describeResult, toLocation,
     isSamePlace, isOldFormatPlace
@@ -162,6 +163,7 @@ function showLocation(location) {
     getCurrentLocationWeatherProperties(location)
     document.getElementById("weather-section").style.display = "block"
     getMoonInformation(location)
+    setClockPlace(location)
     document.getElementById("moon-section").style.display = "flex"
 }
 

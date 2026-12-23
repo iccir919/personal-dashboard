@@ -3,6 +3,7 @@ import { updatePinnedLocation } from "./location.js"
 import { getWeatherAlerts } from "./weather_alerts.js"
 import { usesOpenMeteo, getOpenMeteoUrl, toDailyPeriods, toHourlyPeriods } from "./open_meteo.js"
 import { getDefaultUnit, inUnit } from "./units.js"
+import { getTimeZoneNote } from "./time_zone.js"
 import {
     getRainSoonText, pairDaysAndNights, getNext12Hours, getDayHours, getHoursBetween, getWeatherEmoji,
     formatHour, formatWeekday
@@ -56,6 +57,8 @@ function showWeatherError(err) {
 
 export async function getCurrentLocationWeatherProperties(location) {
     currentTimeZone = location.timezone
+    // "Times in Tokyo time", or nothing when the place shares your time
+    document.getElementById("time-zone-note").textContent = getTimeZoneNote(new Date(), location.city, location.timezone)
 
     // Outside the US: Open-Meteo (which has no alerts, so clear any from the last place)
     if (usesOpenMeteo(location)) {

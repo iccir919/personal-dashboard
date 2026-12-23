@@ -247,6 +247,26 @@ main {
     margin-top: 0.25em;
 }
 
+/* The place's time, when it's somewhere else: "Tokyo · 1:35 PM Wednesday" */
+#place-time-text {
+    text-align: center;
+    font-size: 1rem;
+    opacity: 0.75;
+    margin-top: 0.5em;
+}
+
+#place-time-text:empty,
+.time-zone-note:empty {
+    display: none;
+}
+
+/* "Times in Tokyo time", just under the Forecast label */
+.time-zone-note {
+    font-size: 0.8rem;
+    opacity: 0.7;
+    margin: 0.4em 0 0;
+}
+
 
 /* ========== Location (top of the weather column) ========== */
 
