@@ -72,7 +72,7 @@ personal_dashboard/
 ├── package.json           the test command
 ├── index.html             page layout
 ├── index.css              styles
-├── icon.png               extension icon
+├── icons/                 extension icons (16, 32, 48 and 128 px)
 ├── js/
 │   ├── main.js            starts everything and handles refreshing
 │   ├── cache.js           save and load from localStorage
